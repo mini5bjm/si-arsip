@@ -415,7 +415,9 @@
       selectedFiles: [], // [{ uid, file, mapel, kelas }]
       uploadProgress: 0,
       isUploading: false,
-      isSyncingDrive: false
+      isSyncingDrive: false,
+      lastAutoSyncAt: 0,
+      autoSyncInitialized: false
     };
 
     const PASTEL_STYLES = {
@@ -744,11 +746,12 @@
         if (loader) loader.classList.add('hidden');
         if (mount) mount.classList.remove('hidden');
         renderApp();
+        startAutoDriveSyncListeners();
         if (state.firebaseError) {
           showToast(state.firebaseError, 'warning');
-        } else if (state.session && state.settings.drive_bridge_url && state.settings.drive_root_folder_id) {
+        } else if (state.session) {
           // Sinkronisasi otomatis di latar belakang agar file yang ditambah/dihapus di Drive langsung terupdate
-          syncArchivesFromDrive({ silent: true });
+          triggerAutoDriveSync(0);
         }
       }
     }
@@ -813,6 +816,7 @@
         try { await loadAllData(); } catch { }
       }
       renderApp();
+      triggerAutoDriveSync(0);
     }
 
     async function handleAdminLogin(email, password) {
@@ -838,6 +842,7 @@
           showToast('Berhasil masuk sebagai Admin!', 'success');
           try { await loadAllData(); } catch { }
           renderApp();
+          triggerAutoDriveSync(0);
         } catch (err) {
           let msg = 'Email atau Kata Sandi Admin salah.';
           if (err.code === 'auth/user-not-found') msg = 'Akun Admin belum terdaftar di Firebase Authentication.';
@@ -2158,6 +2163,7 @@
       }
 
       state.isSyncingDrive = true;
+      state.lastAutoSyncAt = Date.now();
       if (!silent) {
         renderApp();
         showToast('Memindai folder Google Drive...', 'info');
@@ -2242,8 +2248,42 @@
         if (!silent) showToast('Sinkronisasi Drive gagal: ' + err.message, 'error');
       } finally {
         state.isSyncingDrive = false;
+        state.lastAutoSyncAt = Date.now();
         if (!silent || hasChanges) renderApp();
       }
+    }
+
+    function triggerAutoDriveSync(minIntervalMs = 15000) {
+      if (IS_PREVIEW || !state.session || state.isSyncingDrive || state.isUploading) return;
+      if (!state.settings.drive_bridge_url?.trim() || !state.settings.drive_root_folder_id?.trim()) return;
+      if (document.visibilityState === 'hidden') return;
+      if (state.activePage === 'upload') return;
+      const modal = document.getElementById('modal-container');
+      if (modal && !modal.classList.contains('hidden')) return;
+      const now = Date.now();
+      if (now - (state.lastAutoSyncAt || 0) < minIntervalMs) return;
+      state.lastAutoSyncAt = now;
+      syncArchivesFromDrive({ silent: true });
+    }
+
+    function startAutoDriveSyncListeners() {
+      if (state.autoSyncInitialized) return;
+      state.autoSyncInitialized = true;
+
+      // 1. Otomatis sinkron saat kembali membuka tab SI-ARSIP (misal setelah hapus/tambah file di tab Drive)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          triggerAutoDriveSync(10000);
+        }
+      });
+      window.addEventListener('focus', () => {
+        triggerAutoDriveSync(10000);
+      });
+
+      // 2. Sinkronisasi berkala di latar belakang setiap 45 detik selama tab aktif
+      setInterval(() => {
+        triggerAutoDriveSync(45000);
+      }, 45000);
     }
 
     function openAppsScriptBridgeModal() {
@@ -3863,6 +3903,9 @@ function jsonResponse(obj) {
           if (target) {
             state.activePage = target;
             renderApp();
+            if (['dashboard', 'explore', 'my-archives', 'folders', 'checklist'].includes(target)) {
+              triggerAutoDriveSync(15000);
+            }
           }
         });
       });
