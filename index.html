@@ -986,7 +986,6 @@
           { id: 'dashboard', label: 'Beranda', shortLabel: 'Beranda', icon: 'home' },
           { id: 'upload', label: 'Upload Arsip', shortLabel: 'Upload', icon: 'cloud-upload' },
           { id: 'explore', label: 'Jelajah Arsip', shortLabel: 'Jelajah', icon: 'folder-search' },
-          { id: 'my-archives', label: 'Arsip Saya', shortLabel: 'Arsip', icon: 'file-text' },
           { id: 'teachers', label: 'Data Guru', shortLabel: 'Guru', icon: 'users' },
           { id: 'settings', label: 'Kategori & Drive', shortLabel: 'Atur', icon: 'sliders-horizontal' }
         ];
@@ -994,7 +993,7 @@
       return [
         { id: 'dashboard', label: 'Beranda', shortLabel: 'Beranda', icon: 'home' },
         { id: 'upload', label: 'Upload Arsip', shortLabel: 'Upload', icon: 'cloud-upload' },
-        { id: 'checklist', label: 'Checklist Kelengkapan', shortLabel: 'Checklist', icon: 'clipboard-check' },
+        { id: 'checklist', label: 'Checklist Arsip', shortLabel: 'Checklist', icon: 'clipboard-check' },
         { id: 'folders', label: 'Arsip Per Folder', shortLabel: 'Folder', icon: 'folder-tree' },
         { id: 'my-archives', label: 'Arsip Saya', shortLabel: 'Arsip', icon: 'file-text' }
       ];
@@ -1022,13 +1021,13 @@
               ${navItems.map(item => {
                 const active = state.activePage === item.id;
                 return `
-                  <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all ${
+                  <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left transition-all ${
                     active
                       ? 'bg-[#EAF4FF] text-[#1D74F5]'
                       : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
                   }">
-                    <i data-lucide="${item.icon}" class="w-4 h-4 ${active ? 'text-[#1D74F5]' : 'text-slate-400'}"></i>
-                    <span>${item.label}</span>
+                    <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-[#1D74F5]' : 'text-slate-400'}"></i>
+                    <span class="truncate">${item.label}</span>
                   </button>
                 `;
               }).join('')}
@@ -1197,8 +1196,8 @@
                   </div>
                 </div>
               </div>
-              <button data-nav="my-archives" class="nav-btn px-4 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition">
-                Lihat Arsip Saya
+              <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'my-archives'}" class="nav-btn px-4 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition">
+                ${state.session?.role === 'admin' ? 'Jelajah Arsip' : 'Lihat Arsip Saya'}
               </button>
             </div>
 
@@ -1612,7 +1611,7 @@
         state.selectedFile = null;
         state.preselectedUploadCategory = '';
         showToast('Arsip berhasil disimpan!', 'success');
-        state.activePage = 'my-archives';
+        state.activePage = state.session?.role === 'admin' ? 'explore' : 'my-archives';
         renderApp();
       } catch (err) {
         console.error(err);
@@ -1761,24 +1760,106 @@ function jsonResponse(obj) {
       const years = [...new Set(state.archives.map(a => a.tahun_pelajaran).filter(Boolean))];
       const q = state.searchQuery.trim().toLowerCase();
 
+      // Daftar guru untuk filter dropdown (khusus Jelajah Arsip Admin)
+      const uploaderMap = new Map();
+      state.teachers.forEach(t => {
+        uploaderMap.set(t.id, { id: t.id, nama: t.nama_lengkap, jabatan: t.jabatan || '' });
+      });
+      baseList.forEach(a => {
+        const key = a.uploader_id || a.uploader_nama || 'unknown';
+        if (!uploaderMap.has(key)) {
+          uploaderMap.set(key, { id: key, nama: a.uploader_nama || 'Guru', jabatan: '' });
+        }
+      });
+      const uploaderOptions = Array.from(uploaderMap.values())
+        .sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
+
       const filtered = baseList.filter(a => {
         const matchCat = state.filterCategory === 'all' || a.kategori_id === state.filterCategory;
         const matchYear = state.filterYear === 'all' || a.tahun_pelajaran === state.filterYear;
+        const uploaderKey = a.uploader_id || a.uploader_nama || 'unknown';
+        const matchUploader = onlyMine || state.filterUploader === 'all' || uploaderKey === state.filterUploader;
         const matchQ = !q ||
           String(a.judul || '').toLowerCase().includes(q) ||
           String(a.kategori_nama || '').toLowerCase().includes(q) ||
           String(a.mapel || '').toLowerCase().includes(q) ||
           String(a.uploader_nama || '').toLowerCase().includes(q) ||
           String(a.kelas || '').toLowerCase().includes(q);
-        return matchCat && matchYear && matchQ;
+        return matchCat && matchYear && matchUploader && matchQ;
       });
+
+      const renderArchiveCard = (a) => {
+        const canManage = state.session?.role === 'admin' || a.uploader_id === state.session?.id;
+        return `
+          <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex flex-col justify-between gap-4 hover:border-blue-200 transition">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
+                  ${escapeHtml(a.kategori_nama)}
+                </span>
+                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${a.visibilitas === 'privat' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
+                  ${a.visibilitas === 'privat' ? 'Privat' : 'Publik'}
+                </span>
+              </div>
+              <h3 class="text-sm font-extrabold text-slate-900 mt-3 leading-snug">${escapeHtml(a.judul)}</h3>
+              <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
+
+              <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
+                <span class="px-2.5 py-1 rounded-xl bg-slate-50">Mapel: <b>${escapeHtml(a.mapel || '-')}</b></span>
+                <span class="px-2.5 py-1 rounded-xl bg-slate-50">Kelas: <b>${escapeHtml(a.kelas || '-')}</b></span>
+                <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
+              </div>
+            </div>
+
+            <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[11px] font-bold text-slate-700 truncate">${escapeHtml(a.uploader_nama)}</div>
+                <div class="text-[10px] text-slate-400">${formatDate(a.created_at || a.created_at_ms)} • ${formatBytes(a.ukuran_file)}</div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <a href="${escapeHtml(a.drive_url)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-[11px] font-bold transition flex items-center gap-1.5">
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Drive
+                </a>
+                ${canManage ? `
+                  <button data-delete-archive="${escapeHtml(a.id)}" class="btn-delete-archive p-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition" title="Hapus Arsip">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      // Kelompokkan arsip berdasarkan Nama Guru saat di halaman Jelajah Arsip (Admin)
+      const groupedByTeacher = [];
+      if (!onlyMine) {
+        const grpMap = new Map();
+        filtered.forEach(a => {
+          const key = a.uploader_id || a.uploader_nama || 'unknown';
+          if (!grpMap.has(key)) {
+            const matchedTeacher = state.teachers.find(t => t.id === a.uploader_id);
+            grpMap.set(key, {
+              key,
+              nama: matchedTeacher?.nama_lengkap || a.uploader_nama || 'Guru',
+              jabatan: matchedTeacher?.jabatan || '',
+              docs: []
+            });
+          }
+          grpMap.get(key).docs.push(a);
+        });
+        groupedByTeacher.push(...Array.from(grpMap.values()).sort((a, b) => String(a.nama).localeCompare(String(b.nama))));
+      }
 
       return `
         <div class="space-y-6 animate-fade-up">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">${onlyMine ? 'Arsip Saya' : 'Jelajah Arsip Sekolah'}</h1>
-              <p class="text-xs text-slate-500 mt-1">Menampilkan ${filtered.length} dari ${baseList.length} dokumen arsip</p>
+              <p class="text-xs text-slate-500 mt-1">${onlyMine
+                ? `Menampilkan ${filtered.length} dari ${baseList.length} dokumen arsip Anda`
+                : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
+              }</p>
             </div>
             <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
               <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
@@ -1787,19 +1868,27 @@ function jsonResponse(obj) {
 
           <!-- Bar Pencarian & Filter -->
           <div class="bg-white rounded-3xl p-4 shadow-soft border border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div class="sm:col-span-6 relative">
+            <div class="${onlyMine ? 'sm:col-span-6' : 'sm:col-span-4'} relative">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2"></i>
               <input id="explore-search" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="Cari judul, mapel, kelas, atau guru..." class="w-full pl-11 pr-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
             </div>
-            <div class="sm:col-span-3">
+            ${!onlyMine ? `
+              <div class="sm:col-span-3">
+                <select id="explore-filter-uploader" class="w-full px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none">
+                  <option value="all">Semua Guru</option>
+                  ${uploaderOptions.map(u => `<option value="${escapeHtml(u.id)}" ${state.filterUploader === u.id ? 'selected' : ''}>${escapeHtml(u.nama)}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+            <div class="${onlyMine ? 'sm:col-span-3' : 'sm:col-span-3'}">
               <select id="explore-filter-cat" class="w-full px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none">
                 <option value="all">Semua Kategori</option>
                 ${state.categories.map(c => `<option value="${escapeHtml(c.id)}" ${state.filterCategory === c.id ? 'selected' : ''}>${escapeHtml(c.nama)}</option>`).join('')}
               </select>
             </div>
-            <div class="sm:col-span-3">
+            <div class="${onlyMine ? 'sm:col-span-3' : 'sm:col-span-2'}">
               <select id="explore-filter-year" class="w-full px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none">
-                <option value="all">Semua Tahun Pelajaran</option>
+                <option value="all">Semua TA</option>
                 ${years.map(y => `<option value="${escapeHtml(y)}" ${state.filterYear === y ? 'selected' : ''}>TA ${escapeHtml(y)}</option>`).join('')}
               </select>
             </div>
@@ -1812,52 +1901,33 @@ function jsonResponse(obj) {
                 <i data-lucide="folder-open" class="w-7 h-7"></i>
               </div>
               <div class="text-sm font-bold text-slate-700">Tidak ada arsip ditemukan</div>
-              <p class="text-xs text-slate-400 mt-1">Coba ubah kata kunci pencarian atau unggah arsip baru.</p>
+              <p class="text-xs text-slate-400 mt-1">Coba ubah kata kunci pencarian atau filter yang dipilih.</p>
+            </div>
+          ` : onlyMine ? `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${filtered.map(renderArchiveCard).join('')}
             </div>
           ` : `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${filtered.map(a => {
-                const canManage = state.session?.role === 'admin' || a.uploader_id === state.session?.id;
-                return `
-                  <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex flex-col justify-between gap-4 hover:border-blue-200 transition">
-                    <div>
-                      <div class="flex items-start justify-between gap-2">
-                        <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
-                          ${escapeHtml(a.kategori_nama)}
-                        </span>
-                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${a.visibilitas === 'privat' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
-                          ${a.visibilitas === 'privat' ? 'Privat' : 'Publik'}
-                        </span>
+            <div class="space-y-6">
+              ${groupedByTeacher.map(group => `
+                <div class="space-y-3">
+                  <div class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-white border border-slate-100 shadow-soft">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <div class="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-700 font-extrabold text-xs flex items-center justify-center shrink-0">
+                        ${getInitials(group.nama)}
                       </div>
-                      <h3 class="text-sm font-extrabold text-slate-900 mt-3 leading-snug">${escapeHtml(a.judul)}</h3>
-                      <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
-
-                      <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
-                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">Mapel: <b>${escapeHtml(a.mapel || '-')}</b></span>
-                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">Kelas: <b>${escapeHtml(a.kelas || '-')}</b></span>
-                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
-                      </div>
-                    </div>
-
-                    <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
                       <div class="min-w-0">
-                        <div class="text-[11px] font-bold text-slate-700 truncate">${escapeHtml(a.uploader_nama)}</div>
-                        <div class="text-[10px] text-slate-400">${formatDate(a.created_at || a.created_at_ms)} • ${formatBytes(a.ukuran_file)}</div>
-                      </div>
-                      <div class="flex items-center gap-1.5 shrink-0">
-                        <a href="${escapeHtml(a.drive_url)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-[11px] font-bold transition flex items-center gap-1.5">
-                          <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Drive
-                        </a>
-                        ${canManage ? `
-                          <button data-delete-archive="${escapeHtml(a.id)}" class="btn-delete-archive p-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition" title="Hapus Arsip">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                          </button>
-                        ` : ''}
+                        <div class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(group.nama)}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${escapeHtml(group.jabatan || 'Guru')}</div>
                       </div>
                     </div>
+                    <span class="shrink-0 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">${group.docs.length} dokumen</span>
                   </div>
-                `;
-              }).join('')}
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${group.docs.map(renderArchiveCard).join('')}
+                  </div>
+                </div>
+              `).join('')}
             </div>
           `}
         </div>
@@ -3016,7 +3086,7 @@ function jsonResponse(obj) {
         case 'explore': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
         case 'checklist': pageHtml = renderChecklistPage(); break;
         case 'folders': pageHtml = renderFoldersPage(); break;
-        case 'my-archives': pageHtml = renderArchiveListPage(true); break;
+        case 'my-archives': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
         case 'teachers': pageHtml = state.session.role === 'admin' ? renderTeachersPage() : renderDashboardPage(); break;
         case 'settings': pageHtml = state.session.role === 'admin' ? renderSettingsPage() : renderDashboardPage(); break;
         default: pageHtml = renderDashboardPage(); break;
@@ -3182,6 +3252,10 @@ function jsonResponse(obj) {
         renderApp();
         const el = document.getElementById('explore-search');
         if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      });
+      document.getElementById('explore-filter-uploader')?.addEventListener('change', (e) => {
+        state.filterUploader = e.target.value;
+        renderApp();
       });
       document.getElementById('explore-filter-cat')?.addEventListener('change', (e) => {
         state.filterCategory = e.target.value;
