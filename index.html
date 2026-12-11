@@ -1093,7 +1093,6 @@
       if (state.session?.role === 'admin') {
         return [
           { id: 'dashboard', label: 'Beranda', shortLabel: 'Beranda', icon: 'home' },
-          { id: 'upload', label: 'Upload Arsip', shortLabel: 'Upload', icon: 'cloud-upload' },
           { id: 'explore', label: 'Jelajah Arsip', shortLabel: 'Jelajah', icon: 'folder-search' },
           { id: 'teachers', label: 'Data Guru', shortLabel: 'Guru', icon: 'users' },
           { id: 'settings', label: 'Kategori & Drive', shortLabel: 'Atur', icon: 'sliders-horizontal' }
@@ -1103,7 +1102,7 @@
         { id: 'dashboard', label: 'Beranda', shortLabel: 'Beranda', icon: 'home' },
         { id: 'upload', label: 'Upload Arsip', shortLabel: 'Upload', icon: 'cloud-upload' },
         { id: 'my-archives', label: 'Arsip Saya', shortLabel: 'Arsip', icon: 'folder-open' },
-        { id: 'checklist', label: 'Rekap & Cetak', shortLabel: 'Rekap', icon: 'clipboard-check' },
+        { id: 'guide', label: 'Panduan Arsip', shortLabel: 'Panduan', icon: 'book-open-check' },
         { id: 'profile', label: 'Akun & Sandi', shortLabel: 'Akun', icon: 'user-cog' }
       ];
     }
@@ -1278,13 +1277,23 @@
                   Kelola seluruh arsip pembelajaran dan administrasi sekolah Anda dalam satu tempat yang rapi dan terhubung ke Google Drive.
                 </p>
                 <div class="mt-5 flex flex-wrap items-center gap-3">
-                  <button data-nav="upload" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-                    <span>Upload Arsip Baru</span>
-                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                  </button>
-                  <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'checklist'}" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
-                    <span>${state.session?.role === 'admin' ? 'Jelajah Repositori' : 'Rekap & Cetak'}</span>
-                  </button>
+                  ${state.session?.role === 'admin' ? `
+                    <button data-nav="explore" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                      <span>Jelajah Arsip Sekolah</span>
+                      <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                    <button data-nav="teachers" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
+                      <span>Kelola Data Guru</span>
+                    </button>
+                  ` : `
+                    <button data-nav="upload" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                      <span>Upload Arsip Baru</span>
+                      <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                    <button data-nav="guide" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
+                      <span>Panduan Arsip</span>
+                    </button>
+                  `}
                 </div>
               </div>
             </div>
@@ -2252,14 +2261,16 @@ function jsonResponse(obj) {
       const years = [...new Set(state.archives.map(a => a.tahun_pelajaran).filter(Boolean))];
       const q = state.searchQuery.trim().toLowerCase();
 
-      // Daftar guru untuk filter dropdown (khusus Jelajah Arsip Admin)
+      // Daftar guru untuk filter dropdown (khusus Jelajah Arsip Admin — tanpa Administrator Sekolah)
       const uploaderMap = new Map();
       state.teachers.forEach(t => {
         uploaderMap.set(t.id, { id: t.id, nama: t.nama_lengkap, jabatan: t.jabatan || '' });
       });
       baseList.forEach(a => {
         const key = a.uploader_id || a.uploader_nama || 'unknown';
-        if (!uploaderMap.has(key)) {
+        const namaLower = String(a.uploader_nama || '').trim().toLowerCase();
+        const isAdminUploader = namaLower === 'administrator sekolah' || namaLower === 'admin' || key === 'admin' || key === 'admin_preview' || (state.session?.role === 'admin' && key === state.session?.id);
+        if (!isAdminUploader && !uploaderMap.has(key)) {
           uploaderMap.set(key, { id: key, nama: a.uploader_nama || 'Guru', jabatan: '' });
         }
       });
@@ -2462,10 +2473,10 @@ function jsonResponse(obj) {
                     <i data-lucide="list" class="w-3.5 h-3.5"></i> Daftar & Cari
                   </button>
                 </div>
+                <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+                </button>
               ` : ''}
-              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-              </button>
             </div>
           </div>
 
@@ -2538,196 +2549,83 @@ function jsonResponse(obj) {
     }
 
     // =========================================================================
-    // 12B. HALAMAN KHUSUS GURU: REKAP KELENGKAPAN & CETAK BUKTI (LEMBAR KONTROL)
+    // 12B. HALAMAN KHUSUS GURU: PANDUAN ARSIP & DAFTAR DOKUMEN PER KATEGORI
     // =========================================================================
-    function printChecklistReport() {
-      const activeYear = state.settings.tahun_pelajaran_aktif;
-      const activeSem = state.settings.semester_aktif;
-      const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
-      const periodArchives = myArchives.filter(a =>
-        String(a.tahun_pelajaran || '') === String(activeYear) &&
-        String(a.semester || '') === String(activeSem)
-      );
-
-      const rowsHtml = state.categories.map((cat, idx) => {
-        const docs = periodArchives.filter(a => a.kategori_id === cat.id);
-        const guide = getCategoryGuide(cat);
-        return `
-          <tr>
-            <td style="text-align:center;">${idx + 1}</td>
-            <td>
-              <strong>${escapeHtml(cat.nama)}</strong>
-              ${guide.items.length ? `<div style="font-size:10px;color:#555;margin-top:2px;">Dokumen: ${escapeHtml(guide.items.join(', '))}</div>` : ''}
-            </td>
-            <td style="text-align:center;">${docs.length} file</td>
-            <td style="text-align:center;font-weight:bold;color:${docs.length ? '#047857' : '#b45309'};">${docs.length ? '✓ Sudah Diunggah' : 'Belum'}</td>
-          </tr>
-        `;
-      }).join('');
-
-      const doneCount = state.categories.filter(c => periodArchives.some(a => a.kategori_id === c.id)).length;
-      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-
-      const win = window.open('', '_blank', 'width=900,height=700');
-      if (!win) {
-        showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan.', 'warning');
-        return;
-      }
-      win.document.write(`<!DOCTYPE html>
-<html lang="id"><head><meta charset="UTF-8"><title>Bukti Kelengkapan Arsip - ${escapeHtml(state.session?.nama)}</title>
-<style>
-  body { font-family: Arial, sans-serif; padding: 28px; color: #111; font-size: 12px; }
-  h1 { font-size: 16px; margin: 0; text-align: center; text-transform: uppercase; }
-  h2 { font-size: 13px; margin: 4px 0 14px; text-align: center; font-weight: normal; color: #444; }
-  .meta { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
-  .meta td { padding: 3px 6px; border: none; }
-  table.rekap { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  table.rekap th, table.rekap td { border: 1px solid #333; padding: 7px 9px; vertical-align: top; }
-  table.rekap th { background: #f1f5f9; text-align: left; font-size: 11px; }
-  .ttd { width: 100%; margin-top: 36px; border-collapse: collapse; }
-  .ttd td { width: 50%; text-align: center; vertical-align: top; border: none; }
-  @media print { .no-print { display: none; } }
-</style></head><body>
-  <h1>Bukti Kelengkapan Arsip Digital Guru</h1>
-  <h2>${escapeHtml(state.settings.nama_sekolah)}</h2>
-  <hr style="border:1px solid #111;margin-bottom:14px;" />
-  <table class="meta">
-    <tr><td style="width:150px;">Nama Guru</td><td>: <b>${escapeHtml(state.session?.nama)}</b></td></tr>
-    <tr><td>Username / NIP</td><td>: ${escapeHtml(state.session?.username || '-')}</td></tr>
-    <tr><td>Jabatan</td><td>: ${escapeHtml(state.session?.jabatan || 'Guru')}</td></tr>
-    <tr><td>Tahun Pelajaran</td><td>: ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</td></tr>
-    <tr><td>Progres Kelengkapan</td><td>: <b>${doneCount} dari ${state.categories.length} kategori</b> (${periodArchives.length} file)</td></tr>
-  </table>
-  <table class="rekap">
-    <thead><tr><th style="width:36px;text-align:center;">No</th><th>Kategori & Daftar Dokumen</th><th style="width:85px;text-align:center;">Jumlah</th><th style="width:130px;text-align:center;">Status</th></tr></thead>
-    <tbody>${rowsHtml}</tbody>
-  </table>
-  <table class="ttd">
-    <tr>
-      <td>Mengetahui,<br/>Kepala Sekolah / Madrasah<br/><br/><br/><br/>( ........................................ )</td>
-      <td>${todayStr}<br/>Guru yang Bersangkutan,<br/><br/><br/><br/><b>${escapeHtml(state.session?.nama)}</b></td>
-    </tr>
-  </table>
-  <div class="no-print" style="margin-top:20px;text-align:center;">
-    <button onclick="window.print()" style="padding:10px 22px;background:#1D74F5;color:#fff;border:none;border-radius:999px;font-weight:bold;cursor:pointer;">Cetak / Simpan PDF</button>
-  </div>
-</body></html>`);
-      win.document.close();
-    }
-
-    function renderChecklistPage() {
-      const activeYear = state.settings.tahun_pelajaran_aktif;
-      const activeSem = state.settings.semester_aktif;
-      const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
-      const periodArchives = myArchives.filter(a =>
-        String(a.tahun_pelajaran || '') === String(activeYear) &&
-        String(a.semester || '') === String(activeSem)
-      );
-
-      const items = state.categories.map(cat => {
-        const docsInPeriod = periodArchives.filter(a => a.kategori_id === cat.id);
-        return {
-          cat,
-          docs: docsInPeriod,
-          completed: docsInPeriod.length > 0
-        };
-      });
-
-      const totalCats = items.length;
-      const doneCats = items.filter(i => i.completed).length;
-      const missingCats = totalCats - doneCats;
-      const pct = totalCats ? Math.round((doneCats / totalCats) * 100) : 0;
-
+    function renderGuidePage() {
       return `
         <div class="space-y-6 animate-fade-up">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Rekap & Cetak Kelengkapan</h1>
-              <p class="text-xs text-slate-500 mt-1">Lembar kontrol kelengkapan administrasi Anda untuk <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
+              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Panduan Pengarsipan Guru</h1>
+              <p class="text-xs text-slate-500 mt-1">Acuan lengkap cara unggah dan daftar dokumen yang sesuai untuk setiap kategori arsip di ${escapeHtml(state.settings.nama_sekolah)}.</p>
             </div>
-            <button id="btn-print-checklist" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-soft transition">
-              <i data-lucide="printer" class="w-4 h-4"></i> Cetak Bukti Kelengkapan
+            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="upload-cloud" class="w-4 h-4"></i> Mulai Upload
             </button>
           </div>
 
-          <!-- 3 Kartu Statistik Ringkas -->
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex items-center gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-                <i data-lucide="pie-chart" class="w-6 h-6"></i>
-              </div>
+          <!-- 3 Langkah Singkat Cara Pakai -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex items-start gap-3.5">
+              <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 font-extrabold text-sm flex items-center justify-center shrink-0">1</div>
               <div>
-                <div class="text-2xl font-extrabold text-slate-900 leading-none">${pct}%</div>
-                <div class="text-xs text-slate-500 mt-1">Progres Kelengkapan</div>
+                <div class="text-sm font-extrabold text-slate-900">Beri Nama File yang Jelas</div>
+                <p class="text-xs text-slate-500 mt-1 leading-relaxed">File yang diunggah akan tersimpan di Google Drive memakai nama file asli Anda agar mudah dikenali kembali.</p>
               </div>
             </div>
-            <div class="bg-white rounded-3xl p-5 shadow-soft border border-emerald-100 flex items-center gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                <i data-lucide="check-circle-2" class="w-6 h-6"></i>
-              </div>
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex items-start gap-3.5">
+              <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 font-extrabold text-sm flex items-center justify-center shrink-0">2</div>
               <div>
-                <div class="text-2xl font-extrabold text-emerald-700 leading-none">${doneCats} <span class="text-xs font-bold text-slate-400">/ ${totalCats}</span></div>
-                <div class="text-xs text-slate-500 mt-1">Kategori Sudah Terisi</div>
+                <div class="text-sm font-extrabold text-slate-900">Bisa Upload Banyak Sekaligus</div>
+                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Pilih beberapa file sekaligus dalam satu kategori (Ctrl+Klik / seret ke area upload) agar lebih hemat waktu.</p>
               </div>
             </div>
-            <div class="bg-white rounded-3xl p-5 shadow-soft border border-amber-100 flex items-center gap-4">
-              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <i data-lucide="alert-circle" class="w-6 h-6"></i>
-              </div>
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex items-start gap-3.5">
+              <div class="w-10 h-10 rounded-2xl bg-violet-50 text-violet-600 font-extrabold text-sm flex items-center justify-center shrink-0">3</div>
               <div>
-                <div class="text-2xl font-extrabold text-amber-600 leading-none">${missingCats}</div>
-                <div class="text-xs text-slate-500 mt-1">Kategori Belum Diunggah</div>
+                <div class="text-sm font-extrabold text-slate-900">Tersusun Otomatis di Drive</div>
+                <p class="text-xs text-slate-500 mt-1 leading-relaxed">Dokumen otomatis masuk ke folder <b>TA ${escapeHtml(state.settings.tahun_pelajaran_aktif)} → Kategori → Nama Anda</b> di Google Drive.</p>
               </div>
             </div>
           </div>
 
-          <!-- Tabel Lembar Kontrol Kelengkapan -->
-          <div class="bg-white rounded-3xl shadow-soft border border-slate-100 overflow-hidden">
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse">
-                <thead>
-                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
-                    <th class="py-3.5 px-4 w-12 text-center">No</th>
-                    <th class="py-3.5 px-4">Kategori & Panduan Dokumen</th>
-                    <th class="py-3.5 px-4 text-center">Jumlah File</th>
-                    <th class="py-3.5 px-4 text-center">Status</th>
-                    <th class="py-3.5 px-4 text-right">Tindakan</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 text-xs">
-                  ${items.map(({ cat, docs, completed }, idx) => {
-                    const guide = getCategoryGuide(cat);
-                    return `
-                      <tr class="hover:bg-slate-50/70 transition">
-                        <td class="py-4 px-4 text-center font-bold text-slate-400">${idx + 1}</td>
-                        <td class="py-4 px-4">
-                          <div class="font-extrabold text-slate-900">${escapeHtml(cat.nama)}</div>
-                          ${guide.items.length ? `
-                            <div class="flex flex-wrap gap-1 mt-1.5">
-                              ${guide.items.map(it => {
-                                const hasMatch = docs.some(d => String(d.judul || d.nama_file || '').toLowerCase().includes(String(it).toLowerCase()));
-                                return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasMatch ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${hasMatch ? '✓ ' : ''}${escapeHtml(it)}</span>`;
-                              }).join('')}
-                            </div>
-                          ` : ''}
-                        </td>
-                        <td class="py-4 px-4 text-center font-bold text-slate-700 whitespace-nowrap">${docs.length} file</td>
-                        <td class="py-4 px-4 text-center whitespace-nowrap">
-                          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
-                            <i data-lucide="${completed ? 'check-circle-2' : 'clock'}" class="w-3 h-3"></i>
-                            ${completed ? 'Lengkap' : 'Belum Ada'}
-                          </span>
-                        </td>
-                        <td class="py-4 px-4 text-right whitespace-nowrap">
-                          <button data-upload-cat="${escapeHtml(cat.id)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full ${completed ? 'bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white' : 'bg-[#1D74F5] hover:bg-blue-700 text-white'} text-[11px] font-bold transition">
-                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${completed ? 'Tambah' : 'Upload'}
-                          </button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
+          <!-- Panduan Isi Setiap Kategori -->
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900 mb-3.5">Daftar Dokumen Setiap Kategori</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${state.categories.map((cat, idx) => {
+                const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
+                const guide = getCategoryGuide(cat);
+                return `
+                  <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex flex-col justify-between gap-4 hover:border-blue-200 transition">
+                    <div>
+                      <div class="flex items-start justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <div class="w-10 h-10 rounded-2xl ${style.iconBg} flex items-center justify-center shrink-0 shadow-sm">
+                            <i data-lucide="${escapeHtml(cat.ikon || 'folder')}" class="w-4 h-4"></i>
+                          </div>
+                          <div class="min-w-0">
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kategori ${idx + 1}</div>
+                            <h3 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(cat.nama)}</h3>
+                          </div>
+                        </div>
+                        <button data-upload-cat="${escapeHtml(cat.id)}" type="button" class="btn-upload-from-checklist shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-blue-50 hover:bg-[#1D74F5] text-blue-600 hover:text-white text-[11px] font-bold transition">
+                          <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Upload
+                        </button>
+                      </div>
+                      <p class="text-xs text-slate-500 mt-3 leading-relaxed">${escapeHtml(guide.deskripsi)}</p>
+                      ${guide.items.length ? `
+                        <div class="mt-3 pt-3 border-t border-slate-100">
+                          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Contoh file yang diunggah:</div>
+                          <div class="flex flex-wrap gap-1.5">
+                            ${guide.items.map(it => `<span class="px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-slate-700 text-[11px] font-semibold">${escapeHtml(it)}</span>`).join('')}
+                          </div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
             </div>
           </div>
         </div>
@@ -3544,9 +3442,9 @@ function jsonResponse(obj) {
 
       let pageHtml = '';
       switch (state.activePage) {
-        case 'upload': pageHtml = renderUploadPage(); break;
+        case 'upload': pageHtml = state.session.role === 'guru' ? renderUploadPage() : renderArchiveListPage(false); break;
         case 'explore': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
-        case 'checklist': pageHtml = renderChecklistPage(); break;
+        case 'guide': pageHtml = state.session.role === 'guru' ? renderGuidePage() : renderDashboardPage(); break;
         case 'profile': pageHtml = state.session.role === 'guru' ? renderProfilePage() : renderDashboardPage(); break;
         case 'my-archives': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
         case 'teachers': pageHtml = state.session.role === 'admin' ? renderTeachersPage() : renderDashboardPage(); break;
@@ -3633,7 +3531,7 @@ function jsonResponse(obj) {
           if (target) {
             state.activePage = target;
             renderApp();
-            if (['dashboard', 'explore', 'my-archives', 'checklist'].includes(target)) {
+            if (['dashboard', 'explore', 'my-archives'].includes(target)) {
               triggerAutoDriveSync(15000);
             }
           }
@@ -3675,7 +3573,7 @@ function jsonResponse(obj) {
         });
       });
 
-      // Toggle Folder / Daftar pada Arsip Saya, Cetak Rekap, & Ganti Sandi (Guru)
+      // Toggle Folder / Daftar pada Arsip Saya & Ganti Sandi (Guru)
       document.querySelectorAll('.btn-archive-view-mode').forEach(btn => {
         btn.addEventListener('click', () => {
           state.myArchivesViewMode = btn.getAttribute('data-archive-view') || 'folder';
@@ -3683,7 +3581,6 @@ function jsonResponse(obj) {
           renderApp();
         });
       });
-      document.getElementById('btn-print-checklist')?.addEventListener('click', printChecklistReport);
       document.getElementById('guru-change-password-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const oldPass = document.getElementById('cp-old')?.value.trim() || '';
