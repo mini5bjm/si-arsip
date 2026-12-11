@@ -582,14 +582,27 @@
             const timer = setTimeout(() => { if (!resolved) { resolved = true; resolve(); } }, 2500);
             onAuthStateChanged(state.auth, (user) => {
               if (user) {
-                state.session = {
+                const adminSession = {
                   role: 'admin',
                   id: user.uid,
                   nama: 'Administrator Sekolah',
                   jabatan: 'Admin SI-ARSIP',
                   email: user.email
                 };
+                const savedImpersonation = sessionStorage.getItem('si_arsip_impersonated_guru');
+                if (savedImpersonation) {
+                  try {
+                    const parsed = JSON.parse(savedImpersonation);
+                    state.session = { ...parsed, impersonatedByAdmin: adminSession };
+                  } catch {
+                    sessionStorage.removeItem('si_arsip_impersonated_guru');
+                    state.session = adminSession;
+                  }
+                } else {
+                  state.session = adminSession;
+                }
               } else {
+                sessionStorage.removeItem('si_arsip_impersonated_guru');
                 const savedGuru = localStorage.getItem('si_arsip_guru_session');
                 if (savedGuru) {
                   try { state.session = JSON.parse(savedGuru); } catch { state.session = null; }
@@ -605,8 +618,11 @@
         } else {
           // Mode Preview Lokal
           await loadAllData();
+          const savedImpersonation = sessionStorage.getItem('si_arsip_impersonated_guru');
           const savedSession = localStorage.getItem('si_arsip_preview_session');
-          if (savedSession) {
+          if (savedImpersonation) {
+            try { state.session = JSON.parse(savedImpersonation); } catch { state.session = null; }
+          } else if (savedSession) {
             try { state.session = JSON.parse(savedSession); } catch { state.session = null; }
           }
         }
@@ -736,10 +752,40 @@
       }
     }
 
+    function switchToTeacherAccount(teacher) {
+      if (!teacher || state.session?.role !== 'admin') return;
+      const adminSession = { ...state.session };
+      const guruSession = {
+        role: 'guru',
+        id: teacher.id,
+        username: teacher.username,
+        nama: teacher.nama_lengkap,
+        jabatan: teacher.jabatan || 'Guru',
+        mapel_kelas: teacher.mapel_kelas || '-',
+        impersonatedByAdmin: adminSession
+      };
+      sessionStorage.setItem('si_arsip_impersonated_guru', JSON.stringify(guruSession));
+      state.session = guruSession;
+      state.activePage = 'dashboard';
+      showToast(`Berhasil beralih ke akun guru: ${teacher.nama_lengkap}`, 'success');
+      renderApp();
+    }
+
+    function returnToAdminAccount() {
+      const adminSession = state.session?.impersonatedByAdmin;
+      if (!adminSession) return;
+      sessionStorage.removeItem('si_arsip_impersonated_guru');
+      state.session = adminSession;
+      state.activePage = 'teachers';
+      showToast('Kembali ke akun Administrator Sekolah.', 'info');
+      renderApp();
+    }
+
     async function handleLogout() {
-      if (!IS_PREVIEW && state.auth && state.session?.role === 'admin') {
+      if (!IS_PREVIEW && state.auth && (state.session?.role === 'admin' || state.session?.impersonatedByAdmin)) {
         try { await signOut(state.auth); } catch {}
       }
+      sessionStorage.removeItem('si_arsip_impersonated_guru');
       localStorage.removeItem('si_arsip_guru_session');
       localStorage.removeItem('si_arsip_preview_session');
       state.session = null;
@@ -1684,6 +1730,9 @@
                         </span>
                       </td>
                       <td class="py-3.5 px-5 text-right space-x-1.5 whitespace-nowrap">
+                        <button data-switch-teacher="${escapeHtml(t.id)}" title="Masuk sebagai ${escapeHtml(t.nama_lengkap)}" class="btn-switch-teacher inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white font-bold transition">
+                          <i data-lucide="log-in" class="w-3.5 h-3.5"></i> Beralih ke Akun Guru
+                        </button>
                         <button data-edit-teacher="${escapeHtml(t.id)}" class="btn-edit-teacher px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-bold transition">Edit</button>
                         <button data-delete-teacher="${escapeHtml(t.id)}" class="btn-delete-teacher px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold transition">Hapus</button>
                       </td>
@@ -2347,6 +2396,22 @@
           ${renderDesktopSidebar()}
           <main class="main-shell-padding min-h-screen">
             <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+              ${state.session?.impersonatedByAdmin ? `
+                <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-indigo-600 text-white shadow-glass animate-fade-up">
+                  <div class="flex items-center gap-2.5 text-xs">
+                    <div class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                      <i data-lucide="user-check" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="font-bold">Mode Beralih Akun Guru</div>
+                      <div class="text-indigo-100 text-[11px]">Anda sedang melihat aplikasi sebagai <b>${escapeHtml(state.session.nama)}</b> (${escapeHtml(state.session.username || '-')})</div>
+                    </div>
+                  </div>
+                  <button id="btn-return-admin" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-white hover:bg-indigo-50 text-indigo-700 text-xs font-bold transition shadow-sm">
+                    <i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Kembali ke Admin
+                  </button>
+                </div>
+              ` : ''}
               ${pageHtml}
             </div>
           </main>
@@ -2490,10 +2555,18 @@
       });
 
       // Manajemen Guru (Admin)
+      document.getElementById('btn-return-admin')?.addEventListener('click', returnToAdminAccount);
       document.getElementById('btn-template-teacher')?.addEventListener('click', downloadTeacherTemplateXlsx);
       document.getElementById('btn-import-teacher')?.addEventListener('click', openTeacherImportModal);
       document.getElementById('btn-export-teacher')?.addEventListener('click', exportTeachersXlsx);
       document.getElementById('btn-add-teacher')?.addEventListener('click', () => openTeacherFormModal(null));
+      document.querySelectorAll('.btn-switch-teacher').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-switch-teacher');
+          const guru = state.teachers.find(t => t.id === id);
+          if (guru) switchToTeacherAccount(guru);
+        });
+      });
       document.querySelectorAll('.btn-edit-teacher').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-edit-teacher');
