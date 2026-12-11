@@ -241,7 +241,7 @@
         "Matematika",
         "IPAS",
         "PJOK",
-        "SBDP",
+        "Seni Rupa",
         "Bahasa Inggris",
         "Baca Tulis Al Qur'an"
       ],
@@ -265,7 +265,7 @@
         "Matematika": "MTK",
         "IPAS": "IPAS",
         "PJOK": "PJOK",
-        "SBDP": "SBDP",
+        "Seni Rupa": "SENI RUPA",
         "Bahasa Inggris": "BING",
         "Baca Tulis Al Qur'an": "BTQ"
       }
@@ -553,6 +553,30 @@
       }
     }
 
+    async function migrateMapelName(oldName, newName, newAbbr) {
+      try {
+        const list = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : [];
+        if (list.includes(oldName)) {
+          const updatedList = list.map(m => (m === oldName ? newName : m));
+          const abbrMap = { ...(state.settings.singkatan_mapel || {}) };
+          delete abbrMap[oldName];
+          abbrMap[newName] = newAbbr;
+          state.settings.daftar_mapel = updatedList;
+          state.settings.singkatan_mapel = abbrMap;
+          await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_mapel: updatedList, singkatan_mapel: abbrMap }, { merge: true });
+        }
+        for (const t of state.teachers) {
+          if (Array.isArray(t.mapel_ampu) && t.mapel_ampu.includes(oldName)) {
+            t.mapel_ampu = t.mapel_ampu.map(m => (m === oldName ? newName : m));
+            t.mapel_kelas = String(t.mapel_kelas || '').split(oldName).join(newName);
+            await updateDoc(doc(state.db, 'users_guru', t.id), { mapel_ampu: t.mapel_ampu, mapel_kelas: t.mapel_kelas });
+          }
+        }
+      } catch (err) {
+        console.warn('Migrasi nama mapel gagal:', err);
+      }
+    }
+
     async function loadAllData() {
       if (IS_PREVIEW || !state.db) {
         if (!state.previewSeeded) {
@@ -582,6 +606,9 @@
       state.teachers = guruSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || '')));
+
+      // Migrasi nama mapel lama: "SBDP" -> "Seni Rupa" (data yang sudah tersimpan di Firestore)
+      await migrateMapelName('SBDP', 'Seni Rupa', 'SENI RUPA');
 
       state.archives = arcSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
@@ -3621,7 +3648,7 @@ function jsonResponse(obj) {
       document.getElementById('add-mapel-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const nama = document.getElementById('new-mapel-name')?.value.trim();
-        const abbrRaw = document.getElementById('new-mapel-abbr')?.value.trim().toUpperCase().replace(/\s+/g, '');
+        const abbrRaw = document.getElementById('new-mapel-abbr')?.value.trim().toUpperCase().replace(/\s+/g, ' ');
         if (!nama) return;
         const current = Array.isArray(state.settings.daftar_mapel) ? [...state.settings.daftar_mapel] : [...DEFAULT_SETTINGS.daftar_mapel];
         if (current.some(m => m.toLowerCase() === nama.toLowerCase())) {
@@ -3670,7 +3697,7 @@ function jsonResponse(obj) {
           document.getElementById('cancel-abbr-modal')?.addEventListener('click', closeModal);
           document.getElementById('abbr-form')?.addEventListener('submit', async (ev) => {
             ev.preventDefault();
-            const val = document.getElementById('abbr-input').value.trim().toUpperCase().replace(/\s+/g, '');
+            const val = document.getElementById('abbr-input').value.trim().toUpperCase().replace(/\s+/g, ' ');
             if (!val) return;
             const abbrMap = getMapelAbbrMap();
             abbrMap[mapelName] = val;
