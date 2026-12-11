@@ -43,6 +43,9 @@
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
 
+  <!-- SheetJS (XLSX) CDN untuk Template, Impor & Export Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+
   <style>
     /* Reset agar Full-Page menutupi elemen bawaan Blogger tanpa edit XML */
     html, body {
@@ -416,10 +419,10 @@
       }, 3600);
     }
 
-    function openModal(htmlContent) {
+    function openModal(htmlContent, maxWidthClass = 'max-w-lg') {
       const modal = document.getElementById('modal-container');
       if (!modal) return;
-      modal.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 animate-fade-up relative">${htmlContent}</div>`;
+      modal.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto p-6 animate-fade-up relative">${htmlContent}</div>`;
       modal.classList.remove('hidden');
       if (window.lucide) lucide.createIcons({ root: modal });
     }
@@ -467,49 +470,55 @@
     async function autoSetupDatabase() {
       if (IS_PREVIEW || !state.db) return;
 
-      // 1. Cek & Seed Settings
+      // 1. Cek apakah ini inisialisasi pertama database (settings/app_config belum ada)
       const settingsRef = doc(state.db, 'settings', 'app_config');
       const settingsSnap = await getDoc(settingsRef);
-      if (!settingsSnap.exists()) {
-        await setDoc(settingsRef, { ...DEFAULT_SETTINGS, updated_at: serverTimestamp() });
+      const isFirstInit = !settingsSnap.exists();
+
+      if (isFirstInit) {
+        await setDoc(settingsRef, { ...DEFAULT_SETTINGS, initial_seed_done: true, updated_at: serverTimestamp() });
       }
 
-      // 2. Cek & Seed Categories
-      const catSnap = await getDocs(collection(state.db, 'categories'));
-      if (catSnap.empty) {
-        for (const cat of DEFAULT_CATEGORIES) {
-          await setDoc(doc(state.db, 'categories', cat.id), cat);
+      // 2. Seed Kategori, Akun Guru Awal, & Contoh Arsip HANYA pada inisialisasi pertama
+      // Agar data dummy tidak muncul kembali setelah dihapus oleh Admin
+      if (isFirstInit) {
+        const catSnap = await getDocs(collection(state.db, 'categories'));
+        if (catSnap.empty) {
+          for (const cat of DEFAULT_CATEGORIES) {
+            await setDoc(doc(state.db, 'categories', cat.id), cat);
+          }
         }
-      }
 
-      // 3. Cek & Seed Akun Guru Awal (untuk Hybrid Login)
-      const guruSnap = await getDocs(collection(state.db, 'users_guru'));
-      if (guruSnap.empty) {
-        for (const g of DEFAULT_GURU) {
-          await setDoc(doc(state.db, 'users_guru', g.id), {
-            ...g,
-            created_at: serverTimestamp()
-          });
+        const guruSnap = await getDocs(collection(state.db, 'users_guru'));
+        if (guruSnap.empty) {
+          for (const g of DEFAULT_GURU) {
+            await setDoc(doc(state.db, 'users_guru', g.id), {
+              ...g,
+              created_at: serverTimestamp()
+            });
+          }
         }
-      }
 
-      // 4. Cek & Seed Contoh Arsip Awal
-      const arcSnap = await getDocs(collection(state.db, 'archives'));
-      if (arcSnap.empty) {
-        for (const a of DEFAULT_ARCHIVES) {
-          await setDoc(doc(state.db, 'archives', a.id), {
-            ...a,
-            created_at: serverTimestamp()
-          });
+        const arcSnap = await getDocs(collection(state.db, 'archives'));
+        if (arcSnap.empty) {
+          for (const a of DEFAULT_ARCHIVES) {
+            await setDoc(doc(state.db, 'archives', a.id), {
+              ...a,
+              created_at: serverTimestamp()
+            });
+          }
         }
       }
     }
 
     async function loadAllData() {
       if (IS_PREVIEW || !state.db) {
-        if (!state.categories.length) state.categories = [...DEFAULT_CATEGORIES];
-        if (!state.teachers.length) state.teachers = [...DEFAULT_GURU];
-        if (!state.archives.length) state.archives = [...DEFAULT_ARCHIVES];
+        if (!state.previewSeeded) {
+          state.categories = [...DEFAULT_CATEGORIES];
+          state.teachers = [...DEFAULT_GURU];
+          state.archives = [...DEFAULT_ARCHIVES];
+          state.previewSeeded = true;
+        }
         return;
       }
 
@@ -1628,14 +1637,25 @@
     function renderTeachersPage() {
       return `
         <div class="space-y-6 animate-fade-up">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Manajemen Akun Guru</h1>
               <p class="text-xs text-slate-500 mt-1">Kelola username/NIP dan kata sandi untuk login Portal Guru (Hybrid Firestore).</p>
             </div>
-            <button id="btn-add-teacher" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Guru
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-template-teacher" type="button" title="Unduh Template Excel (.xlsx)" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold shadow-soft transition">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-600"></i> Template (.xlsx)
+              </button>
+              <button id="btn-import-teacher" type="button" title="Upload & Impor Data Guru dari Excel (.xlsx)" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
+                <i data-lucide="upload" class="w-4 h-4"></i> Impor (.xlsx)
+              </button>
+              <button id="btn-export-teacher" type="button" title="Export Semua Data Guru ke Excel (.xlsx)" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white border border-sky-200 hover:border-sky-600 text-xs font-bold transition">
+                <i data-lucide="download" class="w-4 h-4"></i> Export (.xlsx)
+              </button>
+              <button id="btn-add-teacher" type="button" class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Guru
+              </button>
+            </div>
           </div>
 
           <div class="bg-white rounded-3xl shadow-soft border border-slate-100 overflow-hidden">
@@ -1652,7 +1672,7 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
-                  ${state.teachers.map(t => `
+                  ${state.teachers.length ? state.teachers.map(t => `
                     <tr class="hover:bg-slate-50/70 transition">
                       <td class="py-3.5 px-5 font-bold text-slate-900">${escapeHtml(t.nama_lengkap)}</td>
                       <td class="py-3.5 px-5 font-mono text-indigo-600 font-semibold">${escapeHtml(t.username)}</td>
@@ -1668,7 +1688,13 @@
                         <button data-delete-teacher="${escapeHtml(t.id)}" class="btn-delete-teacher px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold transition">Hapus</button>
                       </td>
                     </tr>
-                  `).join('')}
+                  `).join('') : `
+                    <tr>
+                      <td colspan="6" class="py-12 px-5 text-center text-slate-400">
+                        Belum ada data guru. Klik <strong>Tambah Guru</strong> atau <strong>Impor (.xlsx)</strong> untuk menambahkan.
+                      </td>
+                    </tr>
+                  `}
                 </tbody>
               </table>
             </div>
@@ -1749,6 +1775,464 @@
           renderApp();
         } catch (err) {
           showToast('Gagal menyimpan data guru: ' + err.message, 'error');
+        }
+      });
+    }
+
+    // --- Fitur Template (.xlsx), Impor (.xlsx), & Export (.xlsx) Data Guru ---
+    function ensureXlsxLoaded() {
+      if (typeof window.XLSX === 'undefined') {
+        showToast('Library Excel (SheetJS) belum termuat. Periksa koneksi internet Anda lalu muat ulang halaman.', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    function downloadTeacherTemplateXlsx() {
+      if (!ensureXlsxLoaded()) return;
+      try {
+        const templateRows = [
+          {
+            'Nama Lengkap': 'Drs. Hendra Wijaya',
+            'Username / NIP': '198501012010011001',
+            'Kata Sandi': '123456',
+            'Jabatan': 'Guru Kelas 5',
+            'Mapel / Kelas': 'Kelas 5A',
+            'Status': 'aktif'
+          },
+          {
+            'Nama Lengkap': 'Dewi Lestari, S.Pd.',
+            'Username / NIP': 'guru5',
+            'Kata Sandi': '123456',
+            'Jabatan': 'Guru Matematika',
+            'Mapel / Kelas': 'Kelas 6B',
+            'Status': 'aktif'
+          }
+        ];
+
+        const wsData = XLSX.utils.json_to_sheet(templateRows);
+        wsData['!cols'] = [
+          { wch: 28 }, // Nama Lengkap
+          { wch: 22 }, // Username / NIP
+          { wch: 16 }, // Kata Sandi
+          { wch: 24 }, // Jabatan
+          { wch: 18 }, // Mapel / Kelas
+          { wch: 12 }  // Status
+        ];
+
+        // Pastikan kolom Username / NIP dan Kata Sandi bertipe teks agar NIP tidak berubah ke format ilmiah
+        const range = XLSX.utils.decode_range(wsData['!ref']);
+        for (let r = 1; r <= range.e.r; r++) {
+          [1, 2].forEach(c => {
+            const addr = XLSX.utils.encode_cell({ r, c });
+            if (wsData[addr]) {
+              wsData[addr].t = 's';
+              wsData[addr].z = '@';
+            }
+          });
+        }
+
+        const guideRows = [
+          { Kolom: 'Nama Lengkap', Sifat: 'Wajib', Keterangan: 'Nama lengkap guru beserta gelar. Contoh: Budi Santoso, S.Pd.' },
+          { Kolom: 'Username / NIP', Sifat: 'Wajib (Unik)', Keterangan: 'Username atau NIP untuk login Portal Guru (otomatis huruf kecil). Format sel teks disarankan untuk NIP.' },
+          { Kolom: 'Kata Sandi', Sifat: 'Opsional', Keterangan: 'Kata sandi login guru. Jika dikosongkan, otomatis diisi 123456.' },
+          { Kolom: 'Jabatan', Sifat: 'Opsional', Keterangan: 'Jabatan guru. Jika dikosongkan, otomatis diisi Guru.' },
+          { Kolom: 'Mapel / Kelas', Sifat: 'Opsional', Keterangan: 'Mata pelajaran atau kelas ampu. Contoh: Kelas 5A / Matematika.' },
+          { Kolom: 'Status', Sifat: 'Opsional', Keterangan: 'Isi aktif atau nonaktif. Jika dikosongkan, otomatis aktif.' },
+          { Kolom: 'Catatan', Sifat: 'Penting', Keterangan: 'Hapus atau timpa 2 baris contoh di sheet "Template Data Guru" sebelum mengimpor.' }
+        ];
+        const wsGuide = XLSX.utils.json_to_sheet(guideRows);
+        wsGuide['!cols'] = [{ wch: 18 }, { wch: 16 }, { wch: 72 }];
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, wsData, 'Template Data Guru');
+        XLSX.utils.book_append_sheet(wb, wsGuide, 'Petunjuk Pengisian');
+
+        XLSX.writeFile(wb, 'Template_Data_Guru_SI-ARSIP.xlsx');
+        showToast('Template Excel (.xlsx) berhasil diunduh.', 'success');
+      } catch (err) {
+        showToast('Gagal membuat template Excel: ' + err.message, 'error');
+      }
+    }
+
+    function exportTeachersXlsx() {
+      if (!ensureXlsxLoaded()) return;
+      if (!state.teachers.length) {
+        showToast('Belum ada data guru untuk diekspor.', 'warning');
+        return;
+      }
+      try {
+        const exportRows = state.teachers.map((t, idx) => ({
+          'No': idx + 1,
+          'Nama Lengkap': String(t.nama_lengkap || ''),
+          'Username / NIP': String(t.username || ''),
+          'Kata Sandi': String(t.password || ''),
+          'Jabatan': String(t.jabatan || 'Guru'),
+          'Mapel / Kelas': String(t.mapel_kelas || '-'),
+          'Status': t.status === 'nonaktif' ? 'nonaktif' : 'aktif'
+        }));
+
+        const ws = XLSX.utils.json_to_sheet(exportRows);
+        ws['!cols'] = [
+          { wch: 6 },  // No
+          { wch: 28 }, // Nama Lengkap
+          { wch: 22 }, // Username / NIP
+          { wch: 16 }, // Kata Sandi
+          { wch: 24 }, // Jabatan
+          { wch: 18 }, // Mapel / Kelas
+          { wch: 12 }  // Status
+        ];
+
+        // Paksa kolom Username / NIP dan Kata Sandi bertipe string
+        const range = XLSX.utils.decode_range(ws['!ref']);
+        for (let r = 1; r <= range.e.r; r++) {
+          [2, 3].forEach(c => {
+            const addr = XLSX.utils.encode_cell({ r, c });
+            if (ws[addr]) {
+              ws[addr].t = 's';
+              ws[addr].z = '@';
+            }
+          });
+        }
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Data Guru');
+        const today = new Date().toISOString().slice(0, 10);
+        XLSX.writeFile(wb, `Data_Guru_SI-ARSIP_${today}.xlsx`);
+        showToast(`Berhasil mengekspor ${exportRows.length} data guru ke Excel (.xlsx).`, 'success');
+      } catch (err) {
+        showToast('Gagal mengekspor data guru: ' + err.message, 'error');
+      }
+    }
+
+    function normalizeHeaderKey(key) {
+      return String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function extractTeacherRow(rawRow) {
+      const normalized = {};
+      Object.keys(rawRow || {}).forEach(k => {
+        normalized[normalizeHeaderKey(k)] = rawRow[k];
+      });
+
+      const pick = (...keys) => {
+        for (const k of keys) {
+          if (normalized[k] !== undefined && normalized[k] !== null && String(normalized[k]).trim() !== '') {
+            return String(normalized[k]).trim();
+          }
+        }
+        return '';
+      };
+
+      const nama_lengkap = pick('namalengkap', 'namaguru', 'nama', 'namalengkapgelar', 'fullname');
+      const usernameRaw = pick('usernamenip', 'username', 'nip', 'userid', 'akun');
+      const username = usernameRaw.toLowerCase().replace(/\s+/g, '');
+      const password = pick('katasandi', 'password', 'sandi', 'pass') || '123456';
+      const jabatan = pick('jabatan', 'posisi', 'role', 'tugas') || 'Guru';
+      const mapel_kelas = pick('mapelkelas', 'mapel', 'kelas', 'matapelajaran') || '-';
+      const statusRaw = pick('status', 'aktif').toLowerCase();
+      const status = (statusRaw === 'nonaktif' || statusRaw === 'tidak aktif' || statusRaw === 'inactive' || statusRaw === '0') ? 'nonaktif' : 'aktif';
+
+      return { nama_lengkap, username, password, jabatan, mapel_kelas, status };
+    }
+
+    function openTeacherImportModal() {
+      if (!ensureXlsxLoaded()) return;
+
+      let parsedRows = []; // { rowNum, data, existingId, error, isDuplicateInFile }
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Impor Data Guru (.xlsx)</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Upload file template Excel (.xlsx / .xls) untuk menambahkan atau memperbarui akun guru secara massal.</p>
+          </div>
+          <button id="close-import-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="space-y-4">
+          <!-- Banner Unduh Template -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-2xl bg-blue-50/80 border border-blue-100">
+            <div class="flex items-start gap-2.5">
+              <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+              <div class="text-xs text-blue-900">
+                <div class="font-bold">Belum punya format kolom yang sesuai?</div>
+                <div class="text-blue-700/90 mt-0.5">Unduh template Excel resmi terlebih dahulu, isi data guru, lalu upload kembali di bawah ini.</div>
+              </div>
+            </div>
+            <button id="btn-modal-download-template" type="button" class="shrink-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full bg-white hover:bg-blue-600 text-blue-700 hover:text-white border border-blue-200 text-xs font-bold transition">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Unduh Template
+            </button>
+          </div>
+
+          <!-- Area Upload Template (.xlsx) -->
+          <label id="import-dropzone" for="teacher-xlsx-input" class="flex flex-col items-center justify-center gap-2 p-6 rounded-2xl border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/40 cursor-pointer transition text-center">
+            <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i data-lucide="upload-cloud" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <div class="text-xs font-bold text-slate-800">Klik untuk pilih file atau seret file Excel (.xlsx) ke sini</div>
+              <div id="import-file-info" class="text-[11px] text-slate-500 mt-0.5">Mendukung format .xlsx, .xls, dan .csv</div>
+            </div>
+            <input id="teacher-xlsx-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+          </label>
+
+          <!-- Opsi Penanganan Duplikat -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+            <span class="text-xs font-bold text-slate-700">Jika Username / NIP sudah terdaftar:</span>
+            <select id="import-duplicate-mode" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500">
+              <option value="skip">Lewati (Jangan timpa data lama)</option>
+              <option value="update">Perbarui (Update data guru lama)</option>
+            </select>
+          </div>
+
+          <!-- Area Preview Hasil Parse -->
+          <div id="import-preview-wrap" class="hidden space-y-3">
+            <div id="import-summary-badges" class="flex flex-wrap items-center gap-2 text-[11px] font-bold"></div>
+            <div class="rounded-2xl border border-slate-200 overflow-hidden">
+              <div class="max-h-60 overflow-y-auto overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead class="sticky top-0 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th class="py-2.5 px-3">Baris</th>
+                      <th class="py-2.5 px-3">Nama Lengkap</th>
+                      <th class="py-2.5 px-3">Username / NIP</th>
+                      <th class="py-2.5 px-3">Jabatan</th>
+                      <th class="py-2.5 px-3">Status</th>
+                      <th class="py-2.5 px-3">Keterangan</th>
+                    </tr>
+                  </thead>
+                  <tbody id="import-preview-tbody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tombol Aksi -->
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <button id="cancel-import-modal" type="button" class="px-4 py-2.5 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100 transition">Batal</button>
+            <button id="btn-confirm-import" type="button" disabled class="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-xs font-bold transition">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i> <span id="btn-confirm-import-label">Impor Data</span>
+            </button>
+          </div>
+        </div>
+      `, 'max-w-3xl');
+
+      const fileInput = document.getElementById('teacher-xlsx-input');
+      const dropzone = document.getElementById('import-dropzone');
+      const fileInfoEl = document.getElementById('import-file-info');
+      const dupModeEl = document.getElementById('import-duplicate-mode');
+      const previewWrap = document.getElementById('import-preview-wrap');
+      const summaryBadgesEl = document.getElementById('import-summary-badges');
+      const tbodyEl = document.getElementById('import-preview-tbody');
+      const confirmBtn = document.getElementById('btn-confirm-import');
+      const confirmLabel = document.getElementById('btn-confirm-import-label');
+
+      function evaluateRows() {
+        const mode = dupModeEl.value;
+        const existingMap = new Map(
+          state.teachers.map(t => [String(t.username || '').trim().toLowerCase(), t])
+        );
+        const seenInFile = new Set();
+
+        return parsedRows.map(item => {
+          if (!item.data.nama_lengkap && !item.data.username) {
+            return { ...item, action: 'error', note: 'Nama & Username kosong' };
+          }
+          if (!item.data.nama_lengkap) {
+            return { ...item, action: 'error', note: 'Nama Lengkap wajib diisi' };
+          }
+          if (!item.data.username) {
+            return { ...item, action: 'error', note: 'Username / NIP wajib diisi' };
+          }
+          if (seenInFile.has(item.data.username)) {
+            return { ...item, action: 'error', note: 'Duplikat di dalam file Excel' };
+          }
+          seenInFile.add(item.data.username);
+
+          const existing = existingMap.get(item.data.username);
+          if (existing) {
+            if (mode === 'update') {
+              return { ...item, existingId: existing.id, action: 'update', note: 'Akan diperbarui' };
+            }
+            return { ...item, existingId: existing.id, action: 'skip', note: 'Sudah ada (dilewati)' };
+          }
+          return { ...item, existingId: null, action: 'create', note: 'Guru baru' };
+        });
+      }
+
+      function renderPreview() {
+        const evaluated = evaluateRows();
+        const countCreate = evaluated.filter(r => r.action === 'create').length;
+        const countUpdate = evaluated.filter(r => r.action === 'update').length;
+        const countSkip = evaluated.filter(r => r.action === 'skip').length;
+        const countError = evaluated.filter(r => r.action === 'error').length;
+        const actionable = countCreate + countUpdate;
+
+        summaryBadgesEl.innerHTML = `
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Total: ${evaluated.length}</span>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700">Baru: ${countCreate}</span>
+          ${countUpdate ? `<span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700">Perbarui: ${countUpdate}</span>` : ''}
+          ${countSkip ? `<span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-700">Lewati: ${countSkip}</span>` : ''}
+          ${countError ? `<span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700">Error: ${countError}</span>` : ''}
+        `;
+
+        const badgeClass = {
+          create: 'bg-emerald-50 text-emerald-700',
+          update: 'bg-blue-50 text-blue-700',
+          skip: 'bg-amber-50 text-amber-700',
+          error: 'bg-rose-50 text-rose-700'
+        };
+
+        tbodyEl.innerHTML = evaluated.map(r => `
+          <tr class="${r.action === 'error' ? 'bg-rose-50/40' : ''}">
+            <td class="py-2 px-3 font-mono text-slate-400">${r.rowNum}</td>
+            <td class="py-2 px-3 font-semibold text-slate-800">${escapeHtml(r.data.nama_lengkap || '-')}</td>
+            <td class="py-2 px-3 font-mono text-indigo-600">${escapeHtml(r.data.username || '-')}</td>
+            <td class="py-2 px-3 text-slate-600">${escapeHtml(r.data.jabatan)}</td>
+            <td class="py-2 px-3 text-slate-600">${escapeHtml(r.data.status)}</td>
+            <td class="py-2 px-3">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${badgeClass[r.action]}">${escapeHtml(r.note)}</span>
+            </td>
+          </tr>
+        `).join('');
+
+        previewWrap.classList.remove('hidden');
+        confirmBtn.disabled = actionable === 0;
+        confirmLabel.textContent = actionable > 0 ? `Impor ${actionable} Data` : 'Tidak Ada Data Valid';
+      }
+
+      async function handleExcelFile(file) {
+        if (!file) return;
+        fileInfoEl.textContent = `${file.name} (${formatBytes(file.size)})`;
+        try {
+          const buffer = await file.arrayBuffer();
+          const workbook = XLSX.read(buffer, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          if (!firstSheetName) {
+            showToast('File Excel tidak memiliki sheet.', 'error');
+            return;
+          }
+          const sheet = workbook.Sheets[firstSheetName];
+          const rawList = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+
+          if (!rawList.length) {
+            parsedRows = [];
+            previewWrap.classList.add('hidden');
+            confirmBtn.disabled = true;
+            confirmLabel.textContent = 'Impor Data';
+            showToast('Sheet pertama kosong atau tidak memiliki baris data.', 'warning');
+            return;
+          }
+
+          parsedRows = rawList
+            .map((raw, idx) => ({ rowNum: idx + 2, data: extractTeacherRow(raw) }))
+            .filter(item => item.data.nama_lengkap || item.data.username || item.data.jabatan !== 'Guru');
+
+          if (!parsedRows.length) {
+            showToast('Tidak ditemukan data guru yang terbaca. Pastikan header kolom sesuai template.', 'warning');
+            return;
+          }
+
+          renderPreview();
+        } catch (err) {
+          showToast('Gagal membaca file Excel: ' + err.message, 'error');
+        }
+      }
+
+      document.getElementById('close-import-modal')?.addEventListener('click', closeModal);
+      document.getElementById('cancel-import-modal')?.addEventListener('click', closeModal);
+      document.getElementById('btn-modal-download-template')?.addEventListener('click', downloadTeacherTemplateXlsx);
+
+      fileInput?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) handleExcelFile(file);
+      });
+
+      dropzone?.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-blue-500', 'bg-blue-50/70');
+      });
+      dropzone?.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50/70');
+      });
+      dropzone?.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-blue-500', 'bg-blue-50/70');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleExcelFile(file);
+      });
+
+      dupModeEl?.addEventListener('change', () => {
+        if (parsedRows.length) renderPreview();
+      });
+
+      confirmBtn?.addEventListener('click', async () => {
+        const evaluated = evaluateRows();
+        const toProcess = evaluated.filter(r => r.action === 'create' || r.action === 'update');
+        if (!toProcess.length) return;
+
+        confirmBtn.disabled = true;
+        confirmLabel.textContent = 'Menyimpan data...';
+
+        let created = 0;
+        let updated = 0;
+        const skipped = evaluated.filter(r => r.action === 'skip').length;
+        const failed = [];
+
+        try {
+          for (const item of toProcess) {
+            const payload = {
+              nama_lengkap: item.data.nama_lengkap,
+              username: item.data.username,
+              password: item.data.password,
+              jabatan: item.data.jabatan,
+              mapel_kelas: item.data.mapel_kelas,
+              status: item.data.status
+            };
+            try {
+              if (!IS_PREVIEW && state.db) {
+                if (item.action === 'update' && item.existingId) {
+                  await updateDoc(doc(state.db, 'users_guru', item.existingId), payload);
+                  updated++;
+                } else {
+                  await addDoc(collection(state.db, 'users_guru'), { ...payload, created_at: serverTimestamp() });
+                  created++;
+                }
+              } else {
+                if (item.action === 'update' && item.existingId) {
+                  const idx = state.teachers.findIndex(t => t.id === item.existingId);
+                  if (idx >= 0) state.teachers[idx] = { ...state.teachers[idx], ...payload };
+                  updated++;
+                } else {
+                  state.teachers.push({ id: 'guru_' + Date.now() + '_' + created, ...payload });
+                  created++;
+                }
+              }
+            } catch (rowErr) {
+              failed.push(`Baris ${item.rowNum}: ${rowErr.message}`);
+            }
+          }
+
+          if (!IS_PREVIEW && state.db) {
+            await loadAllData();
+          }
+
+          closeModal();
+          const summaryParts = [];
+          if (created) summaryParts.push(`${created} ditambahkan`);
+          if (updated) summaryParts.push(`${updated} diperbarui`);
+          if (skipped) summaryParts.push(`${skipped} dilewati`);
+          if (failed.length) summaryParts.push(`${failed.length} gagal`);
+
+          showToast(`Impor data guru selesai: ${summaryParts.join(', ')}.`, failed.length ? 'warning' : 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal mengimpor data guru: ' + err.message, 'error');
+          confirmBtn.disabled = false;
+          confirmLabel.textContent = `Impor ${toProcess.length} Data`;
         }
       });
     }
@@ -2006,6 +2490,9 @@
       });
 
       // Manajemen Guru (Admin)
+      document.getElementById('btn-template-teacher')?.addEventListener('click', downloadTeacherTemplateXlsx);
+      document.getElementById('btn-import-teacher')?.addEventListener('click', openTeacherImportModal);
+      document.getElementById('btn-export-teacher')?.addEventListener('click', exportTeachersXlsx);
       document.getElementById('btn-add-teacher')?.addEventListener('click', () => openTeacherFormModal(null));
       document.querySelectorAll('.btn-edit-teacher').forEach(btn => {
         btn.addEventListener('click', () => {
