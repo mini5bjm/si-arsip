@@ -434,6 +434,10 @@
       filterUploader: 'all',
       myArchivesViewMode: 'folder', // 'folder' | 'list'
       activeFolderKey: null,
+      adminExploreViewMode: 'folder', // 'folder' | 'list'
+      adminFolderCatId: null,
+      adminFolderTeacherKey: null,
+      isDownloadingZip: false,
       preselectedUploadCategory: '',
       selectedFiles: [], // [{ uid, file }]
       uploadProgress: 0,
@@ -2108,11 +2112,159 @@
       }, 45000);
     }
 
+    function triggerBrowserDownload(url) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function downloadArchivesAsZip(archivesList, zipLabel = 'Arsip_SI-ARSIP', subFolderMode = 'none') {
+      if (state.isDownloadingZip) return;
+      const valid = (archivesList || [])
+        .map(a => {
+          const fileId = extractDriveFileId(a);
+          if (!fileId) return null;
+          let subFolder = '';
+          if (subFolderMode === 'teacher') subFolder = a.uploader_nama || 'Guru';
+          else if (subFolderMode === 'category') subFolder = a.kategori_nama || 'Lainnya';
+          else if (subFolderMode === 'both') subFolder = `${a.kategori_nama || 'Lainnya'}_${a.uploader_nama || 'Guru'}`;
+          return { fileId, subFolder };
+        })
+        .filter(Boolean);
+
+      if (!valid.length) {
+        showToast('Tidak ada file Google Drive yang dapat diunduh pada pilihan ini.', 'warning');
+        return;
+      }
+
+      // Jika hanya 1 file, langsung unduh tanpa perlu buat ZIP
+      if (valid.length === 1) {
+        triggerBrowserDownload(`https://drive.google.com/uc?export=download&id=${valid[0].fileId}`);
+        showToast('Memulai unduhan 1 file dari Google Drive...', 'success');
+        return;
+      }
+
+      const bridgeUrl = state.settings.drive_bridge_url?.trim();
+      if (!bridgeUrl) {
+        showToast('URL Web App Bridge Google Drive belum diisi di menu Kategori & Drive.', 'warning');
+        return;
+      }
+
+      state.isDownloadingZip = true;
+      renderApp();
+      showToast(`Menyiapkan paket ZIP berisi ${valid.length} file... Mohon tunggu sebentar.`, 'info');
+
+      try {
+        const cleanLabel = String(zipLabel || 'Arsip_SI-ARSIP').replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_');
+        const today = new Date().toISOString().slice(0, 10);
+        const zipName = `${cleanLabel}_${today}.zip`;
+
+        const resp = await fetch(bridgeUrl, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'download_zip',
+            rootFolderId: state.settings.drive_root_folder_id || '',
+            zipName,
+            files: valid
+          })
+        });
+
+        let result;
+        try {
+          result = await resp.json();
+        } catch {
+          throw new Error('Respon Bridge Google Drive tidak valid. Pastikan Code.gs sudah diperbarui dengan action "download_zip" dan di-deploy ulang (New version).');
+        }
+
+        if (result.status !== 'success' || !result.downloadUrl) {
+          throw new Error(result.message || 'Gagal membuat paket ZIP. Pastikan Code.gs sudah versi terbaru.');
+        }
+
+        triggerBrowserDownload(result.downloadUrl);
+        showToast(`Paket ZIP (${result.fileCount} file) siap! Unduhan dimulai.`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Gagal mengunduh ZIP: ' + err.message, 'error');
+      } finally {
+        state.isDownloadingZip = false;
+        renderApp();
+      }
+    }
+
     function openAppsScriptBridgeModal() {
       const scriptCode = `function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
     var action = data.action || 'upload';
+
+    if (action === 'download_zip') {
+      var items = Array.isArray(data.files) ? data.files : [];
+      if (!items.length) {
+        return jsonResponse({ status: 'error', message: 'Tidak ada file untuk diunduh.' });
+      }
+      var zipName = String(data.zipName || 'Arsip_SI-ARSIP.zip').replace(/[\\\\/:*?"<>|]/g, '_');
+      if (zipName.toLowerCase().slice(-4) !== '.zip') zipName += '.zip';
+
+      var blobs = [];
+      var usedNames = {};
+      for (var k = 0; k < items.length; k++) {
+        var it = items[k];
+        var fid = String(it.fileId || '').trim();
+        if (!fid) continue;
+        try {
+          var f = DriveApp.getFileById(fid);
+          if (f.isTrashed()) continue;
+          var b = f.getBlob();
+          var baseName = f.getName();
+          var subPath = String(it.subFolder || '').replace(/[\\\\/:*?"<>|]/g, '_').trim();
+          var entryName = subPath ? (subPath + '/' + baseName) : baseName;
+          var finalName = entryName;
+          var dupIdx = 2;
+          while (usedNames[finalName.toLowerCase()]) {
+            var dotIdx = entryName.lastIndexOf('.');
+            finalName = dotIdx > 0
+              ? entryName.slice(0, dotIdx) + '_' + dupIdx + entryName.slice(dotIdx)
+              : entryName + '_' + dupIdx;
+            dupIdx++;
+          }
+          usedNames[finalName.toLowerCase()] = true;
+          b.setName(finalName);
+          blobs.push(b);
+        } catch (fileErr) {}
+      }
+
+      if (!blobs.length) {
+        return jsonResponse({ status: 'error', message: 'File tidak ditemukan di Google Drive.' });
+      }
+
+      var zipBlob = Utilities.zip(blobs, zipName);
+      var exportRoot = data.rootFolderId
+        ? DriveApp.getFolderById(data.rootFolderId)
+        : DriveApp.getRootFolder();
+      var tempFolder = getOrCreateSubFolder(exportRoot, '_TEMP_EXPORT_SI_ARSIP');
+
+      var oneHourAgo = Date.now() - 3600000;
+      var oldZips = tempFolder.getFiles();
+      while (oldZips.hasNext()) {
+        var oz = oldZips.next();
+        if (oz.getDateCreated().getTime() < oneHourAgo) {
+          try { oz.setTrashed(true); } catch (e) {}
+        }
+      }
+
+      var zipFile = tempFolder.createFile(zipBlob);
+      zipFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      return jsonResponse({
+        status: 'success',
+        fileCount: blobs.length,
+        fileName: zipName,
+        downloadUrl: 'https://drive.google.com/uc?export=download&id=' + zipFile.getId()
+      });
+    }
 
     if (action === 'sync') {
       var syncRootId = String(data.rootFolderId || '').trim();
@@ -2206,7 +2358,7 @@ function collectDriveFiles(folder, pathParts, out, knownSet, depth) {
   var subFolders = folder.getFolders();
   while (subFolders.hasNext()) {
     var sub = subFolders.next();
-    if (sub.isTrashed()) continue;
+    if (sub.isTrashed() || sub.getName() === '_TEMP_EXPORT_SI_ARSIP') continue;
     collectDriveFiles(sub, pathParts.concat([sub.getName()]), out, knownSet, depth + 1);
   }
 }
@@ -2227,7 +2379,7 @@ function jsonResponse(obj) {
         <div class="flex items-center justify-between mb-4">
           <div>
             <h3 class="text-base font-extrabold text-slate-900">Kode Google Apps Script Bridge</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Mendukung <b>Upload</b>, <b>Hapus Otomatis</b>, dan <b>Sinkronisasi dari Google Drive</b>. Deploy ulang sebagai Web App (Akses: Siapa saja).</p>
+            <p class="text-xs text-slate-500 mt-0.5">Mendukung <b>Upload</b>, <b>Hapus Otomatis</b>, <b>Sinkronisasi Drive</b>, dan <b>Unduh Massal (.zip)</b>. Deploy ulang sebagai Web App (Akses: Siapa saja).</p>
           </div>
           <button id="close-script-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
@@ -2453,6 +2605,194 @@ function jsonResponse(obj) {
         `;
       }
 
+      // Untuk menu Jelajah Arsip (Admin) dalam mode tampilan Folder: Kategori -> Nama Guru -> File
+      if (!onlyMine && state.adminExploreViewMode === 'folder') {
+        const catMap = new Map();
+        state.categories.forEach(c => {
+          catMap.set(c.id, {
+            id: c.id,
+            nama: c.nama,
+            icon: c.ikon || 'folder',
+            color: c.warna_pastel || 'sky',
+            docs: []
+          });
+        });
+        baseList.forEach(a => {
+          const cid = a.kategori_id || 'lainnya';
+          if (!catMap.has(cid)) {
+            catMap.set(cid, { id: cid, nama: a.kategori_nama || 'Lainnya', icon: 'folder', color: 'sky', docs: [] });
+          }
+          catMap.get(cid).docs.push(a);
+        });
+
+        const catFolders = Array.from(catMap.values());
+        const activeCat = state.adminFolderCatId ? catMap.get(state.adminFolderCatId) : null;
+
+        let teacherFolders = [];
+        let activeTeacherFolder = null;
+        if (activeCat) {
+          const tMap = new Map();
+          activeCat.docs.forEach(a => {
+            const key = a.uploader_id || a.uploader_nama || 'unknown';
+            if (!tMap.has(key)) {
+              const matchedT = state.teachers.find(t => t.id === a.uploader_id);
+              tMap.set(key, {
+                key,
+                nama: matchedT?.nama_lengkap || a.uploader_nama || 'Guru',
+                jabatan: matchedT?.jabatan || '',
+                docs: []
+              });
+            }
+            tMap.get(key).docs.push(a);
+          });
+          teacherFolders = Array.from(tMap.values()).sort((a, b) => String(a.nama).localeCompare(String(b.nama)));
+          if (state.adminFolderTeacherKey) {
+            activeTeacherFolder = tMap.get(state.adminFolderTeacherKey) || null;
+          }
+        }
+
+        return `
+          <div class="space-y-6 animate-fade-up">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Jelajah Arsip Sekolah</h1>
+                <p class="text-xs text-slate-500 mt-1">Total <b>${baseList.length} dokumen</b> tersusun rapi per folder <b>Kategori → Nama Guru</b>.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-soft text-xs font-bold">
+                  <button data-admin-view="folder" type="button" class="btn-admin-explore-view inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1D74F5] text-white transition">
+                    <i data-lucide="folder" class="w-3.5 h-3.5"></i> Folder
+                  </button>
+                  <button data-admin-view="list" type="button" class="btn-admin-explore-view inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-slate-500 hover:text-slate-900 transition">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Daftar & Cari
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            ${activeCat && activeTeacherFolder ? `
+              <!-- Level 3: File milik 1 Guru di dalam 1 Kategori -->
+              <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft border border-slate-100">
+                  <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+                    <button id="btn-admin-back-root" type="button" class="inline-flex items-center gap-1 text-blue-600 hover:underline">
+                      <i data-lucide="folder" class="w-3.5 h-3.5"></i> Semua Kategori
+                    </button>
+                    <span class="text-slate-300">/</span>
+                    <button id="btn-admin-back-cat" type="button" class="text-blue-600 hover:underline">${escapeHtml(activeCat.nama)}</button>
+                    <span class="text-slate-300">/</span>
+                    <span class="text-slate-900">${escapeHtml(activeTeacherFolder.nama)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px]">${activeTeacherFolder.docs.length} file</span>
+                  </div>
+                  <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="cat-teacher" data-zip-cat="${escapeHtml(activeCat.id)}" data-zip-teacher="${escapeHtml(activeTeacherFolder.key)}" data-zip-label="${escapeHtml(activeCat.nama + '_' + activeTeacherFolder.nama)}" class="btn-download-zip inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition">
+                    <i data-lucide="${state.isDownloadingZip ? 'loader-2' : 'download'}" class="w-3.5 h-3.5 ${state.isDownloadingZip ? 'animate-spin' : ''}"></i>
+                    ${state.isDownloadingZip ? 'Menyiapkan ZIP...' : 'Unduh Semua (.zip)'}
+                  </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  ${activeTeacherFolder.docs.map(renderArchiveCard).join('')}
+                </div>
+              </div>
+            ` : activeCat ? `
+              <!-- Level 2: Daftar Folder Guru di dalam 1 Kategori -->
+              <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft border border-slate-100">
+                  <div class="flex items-center gap-2 text-xs font-bold">
+                    <button id="btn-admin-back-root" type="button" class="inline-flex items-center gap-1 text-blue-600 hover:underline">
+                      <i data-lucide="arrow-left" class="w-4 h-4"></i> Semua Kategori
+                    </button>
+                    <span class="text-slate-300">/</span>
+                    <span class="text-slate-900">${escapeHtml(activeCat.nama)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px]">${activeCat.docs.length} file • ${teacherFolders.length} guru</span>
+                  </div>
+                  ${activeCat.docs.length ? `
+                    <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="cat" data-zip-cat="${escapeHtml(activeCat.id)}" data-zip-label="${escapeHtml(activeCat.nama)}" class="btn-download-zip inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition">
+                      <i data-lucide="${state.isDownloadingZip ? 'loader-2' : 'download'}" class="w-3.5 h-3.5 ${state.isDownloadingZip ? 'animate-spin' : ''}"></i>
+                      ${state.isDownloadingZip ? 'Menyiapkan ZIP...' : `Unduh Semua ${escapeHtml(activeCat.nama)} (.zip)`}
+                    </button>
+                  ` : ''}
+                </div>
+
+                ${teacherFolders.length === 0 ? `
+                  <div class="bg-white rounded-3xl p-12 text-center shadow-soft border border-slate-100">
+                    <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                      <i data-lucide="folder-open" class="w-7 h-7"></i>
+                    </div>
+                    <div class="text-sm font-bold text-slate-700">Belum ada file di kategori ini</div>
+                    <p class="text-xs text-slate-400 mt-1">Belum ada guru yang mengunggah dokumen ke <b>${escapeHtml(activeCat.nama)}</b>.</p>
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    ${teacherFolders.map(tf => {
+                      const totalSize = tf.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
+                      return `
+                        <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 hover:border-blue-200 transition flex flex-col justify-between gap-4">
+                          <button type="button" data-admin-open-teacher="${escapeHtml(tf.key)}" class="btn-admin-open-teacher text-left flex items-center gap-3.5 min-w-0 group">
+                            <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-700 font-extrabold text-sm flex items-center justify-center shrink-0 group-hover:bg-indigo-600 group-hover:text-white transition">
+                              ${getInitials(tf.nama)}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                              <div class="text-sm font-extrabold text-slate-900 truncate group-hover:text-blue-600 transition">${escapeHtml(tf.nama)}</div>
+                              <div class="text-[11px] text-slate-400 truncate">${escapeHtml(tf.jabatan || 'Guru')}</div>
+                              <div class="text-[11px] font-semibold text-slate-600 mt-1">${tf.docs.length} file • ${formatBytes(totalSize)}</div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                          </button>
+                          <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button type="button" data-admin-open-teacher="${escapeHtml(tf.key)}" class="btn-admin-open-teacher text-xs font-bold text-blue-600 hover:underline">Buka Folder</button>
+                            <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="cat-teacher" data-zip-cat="${escapeHtml(activeCat.id)}" data-zip-teacher="${escapeHtml(tf.key)}" data-zip-label="${escapeHtml(activeCat.nama + '_' + tf.nama)}" class="btn-download-zip inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white text-[11px] font-bold transition">
+                              <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh (.zip)
+                            </button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              </div>
+            ` : `
+              <!-- Level 1: Grid Folder Kategori -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                ${catFolders.map(cf => {
+                  const style = PASTEL_STYLES[cf.color] || PASTEL_STYLES.sky;
+                  const totalSize = cf.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
+                  const uniqueTeachers = new Set(cf.docs.map(d => d.uploader_id || d.uploader_nama)).size;
+                  return `
+                    <div class="rounded-3xl border ${style.card} shadow-soft p-5 flex flex-col justify-between gap-4 transition hover:-translate-y-0.5">
+                      <button type="button" data-admin-open-cat="${escapeHtml(cf.id)}" class="btn-admin-open-cat text-left space-y-3.5">
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="w-11 h-11 rounded-2xl ${style.iconBg} flex items-center justify-center shadow-sm">
+                            <i data-lucide="${escapeHtml(cf.icon)}" class="w-5 h-5"></i>
+                          </div>
+                          <span class="px-2.5 py-1 rounded-full bg-white/85 text-slate-700 text-[10px] font-extrabold">${cf.docs.length} file</span>
+                        </div>
+                        <div>
+                          <div class="text-sm font-extrabold text-slate-900 line-clamp-2 leading-snug">${escapeHtml(cf.nama)}</div>
+                          <div class="text-[11px] font-medium text-slate-500 mt-1">
+                            ${cf.docs.length ? `${uniqueTeachers} guru • ${formatBytes(totalSize)}` : 'Belum ada file'}
+                          </div>
+                        </div>
+                      </button>
+                      <div class="pt-3 border-t border-white/70 flex items-center justify-between gap-2">
+                        <button type="button" data-admin-open-cat="${escapeHtml(cf.id)}" class="btn-admin-open-cat inline-flex items-center gap-1 text-[11px] font-bold text-slate-700 hover:text-blue-700">
+                          Buka <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                        ${cf.docs.length ? `
+                          <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="cat" data-zip-cat="${escapeHtml(cf.id)}" data-zip-label="${escapeHtml(cf.nama)}" class="btn-download-zip inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white text-[11px] font-bold shadow-sm transition">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh (.zip)
+                          </button>
+                        ` : `<span class="text-[10px] font-semibold text-slate-400">Kosong</span>`}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
       return `
         <div class="space-y-6 animate-fade-up">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2476,7 +2816,22 @@ function jsonResponse(obj) {
                 <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
                   <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
                 </button>
-              ` : ''}
+              ` : `
+                <div class="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-soft text-xs font-bold">
+                  <button data-admin-view="folder" type="button" class="btn-admin-explore-view inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-slate-500 hover:text-slate-900 transition">
+                    <i data-lucide="folder" class="w-3.5 h-3.5"></i> Folder
+                  </button>
+                  <button data-admin-view="list" type="button" class="btn-admin-explore-view inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1D74F5] text-white transition">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Daftar & Cari
+                  </button>
+                </div>
+                ${filtered.length ? `
+                  <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="filtered" data-zip-label="Arsip_Terfilter" class="btn-download-zip inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition">
+                    <i data-lucide="${state.isDownloadingZip ? 'loader-2' : 'download'}" class="w-4 h-4 ${state.isDownloadingZip ? 'animate-spin' : ''}"></i>
+                    <span>${state.isDownloadingZip ? 'Menyiapkan ZIP...' : `Unduh Semua (${filtered.length})`}</span>
+                  </button>
+                ` : ''}
+              `}
             </div>
           </div>
 
@@ -2535,7 +2890,12 @@ function jsonResponse(obj) {
                         <div class="text-[11px] text-slate-400 truncate">${escapeHtml(group.jabatan || 'Guru')}</div>
                       </div>
                     </div>
-                    <span class="shrink-0 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">${group.docs.length} dokumen</span>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-bold">${group.docs.length} dokumen</span>
+                      <button type="button" ${state.isDownloadingZip ? 'disabled' : ''} data-zip-scope="teacher" data-zip-teacher="${escapeHtml(group.key)}" data-zip-label="${escapeHtml(group.nama)}" class="btn-download-zip inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white text-xs font-bold transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Unduh (.zip)
+                      </button>
+                    </div>
                   </div>
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     ${group.docs.map(renderArchiveCard).join('')}
@@ -3548,6 +3908,7 @@ function jsonResponse(obj) {
         if (e.key === 'Enter') {
           state.searchQuery = quickSearch.value;
           if (state.session?.role === 'admin') {
+            state.adminExploreViewMode = 'list';
             state.activePage = 'explore';
           } else {
             state.myArchivesViewMode = 'list';
@@ -3562,7 +3923,9 @@ function jsonResponse(obj) {
         btn.addEventListener('click', () => {
           const catId = btn.getAttribute('data-filter-cat') || 'all';
           if (state.session?.role === 'admin') {
-            state.filterCategory = catId;
+            state.adminExploreViewMode = 'folder';
+            state.adminFolderCatId = catId !== 'all' ? catId : null;
+            state.adminFolderTeacherKey = null;
             state.activePage = 'explore';
           } else {
             state.myArchivesViewMode = 'folder';
@@ -3570,6 +3933,95 @@ function jsonResponse(obj) {
             state.activePage = 'my-archives';
           }
           renderApp();
+        });
+      });
+
+      // Toggle Folder / Daftar & Navigasi Folder pada Jelajah Arsip (Admin)
+      document.querySelectorAll('.btn-admin-explore-view').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.adminExploreViewMode = btn.getAttribute('data-admin-view') || 'folder';
+          state.adminFolderCatId = null;
+          state.adminFolderTeacherKey = null;
+          renderApp();
+        });
+      });
+      document.querySelectorAll('.btn-admin-open-cat').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.adminFolderCatId = btn.getAttribute('data-admin-open-cat') || null;
+          state.adminFolderTeacherKey = null;
+          renderApp();
+        });
+      });
+      document.querySelectorAll('.btn-admin-open-teacher').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.adminFolderTeacherKey = btn.getAttribute('data-admin-open-teacher') || null;
+          renderApp();
+        });
+      });
+      document.getElementById('btn-admin-back-root')?.addEventListener('click', () => {
+        state.adminFolderCatId = null;
+        state.adminFolderTeacherKey = null;
+        renderApp();
+      });
+      document.getElementById('btn-admin-back-cat')?.addEventListener('click', () => {
+        state.adminFolderTeacherKey = null;
+        renderApp();
+      });
+
+      // Unduh Semua File (.zip) per Kategori / Guru / Filter (Admin)
+      document.querySelectorAll('.btn-download-zip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const scope = btn.getAttribute('data-zip-scope');
+          const catId = btn.getAttribute('data-zip-cat');
+          const teacherKey = btn.getAttribute('data-zip-teacher');
+          const label = btn.getAttribute('data-zip-label') || 'Arsip_SI-ARSIP';
+          const allDocs = getVisibleArchives();
+
+          if (scope === 'cat' && catId) {
+            const list = allDocs.filter(a => (a.kategori_id || 'lainnya') === catId);
+            downloadArchivesAsZip(list, label, 'teacher');
+          } else if (scope === 'cat-teacher' && catId && teacherKey) {
+            const list = allDocs.filter(a =>
+              (a.kategori_id || 'lainnya') === catId &&
+              (a.uploader_id || a.uploader_nama || 'unknown') === teacherKey
+            );
+            downloadArchivesAsZip(list, label, 'none');
+          } else if (scope === 'teacher' && teacherKey) {
+            // Ikuti filter kategori & tahun jika sedang aktif di mode Daftar & Cari
+            const q = state.searchQuery.trim().toLowerCase();
+            const list = allDocs.filter(a => {
+              const uKey = a.uploader_id || a.uploader_nama || 'unknown';
+              const matchCat = state.filterCategory === 'all' || a.kategori_id === state.filterCategory;
+              const matchYear = state.filterYear === 'all' || a.tahun_pelajaran === state.filterYear;
+              const matchQ = !q ||
+                String(a.judul || '').toLowerCase().includes(q) ||
+                String(a.kategori_nama || '').toLowerCase().includes(q) ||
+                String(a.uploader_nama || '').toLowerCase().includes(q);
+              return uKey === teacherKey && matchCat && matchYear && matchQ;
+            });
+            downloadArchivesAsZip(list, label, state.filterCategory === 'all' ? 'category' : 'none');
+          } else if (scope === 'filtered') {
+            const q = state.searchQuery.trim().toLowerCase();
+            const list = allDocs.filter(a => {
+              const uKey = a.uploader_id || a.uploader_nama || 'unknown';
+              const matchCat = state.filterCategory === 'all' || a.kategori_id === state.filterCategory;
+              const matchYear = state.filterYear === 'all' || a.tahun_pelajaran === state.filterYear;
+              const matchUploader = state.filterUploader === 'all' || uKey === state.filterUploader;
+              const matchQ = !q ||
+                String(a.judul || '').toLowerCase().includes(q) ||
+                String(a.kategori_nama || '').toLowerCase().includes(q) ||
+                String(a.uploader_nama || '').toLowerCase().includes(q);
+              return matchCat && matchYear && matchUploader && matchQ;
+            });
+            const catObj = state.categories.find(c => c.id === state.filterCategory);
+            const teacherObj = state.teachers.find(t => t.id === state.filterUploader);
+            const parts = [];
+            if (catObj) parts.push(catObj.nama);
+            if (teacherObj) parts.push(teacherObj.nama_lengkap);
+            const zipTitle = parts.length ? parts.join('_') : 'Semua_Arsip_Sekolah';
+            const subMode = (catObj && teacherObj) ? 'none' : catObj ? 'teacher' : teacherObj ? 'category' : 'both';
+            downloadArchivesAsZip(list, zipTitle, subMode);
+          }
         });
       });
 
