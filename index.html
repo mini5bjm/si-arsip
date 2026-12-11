@@ -1563,6 +1563,131 @@
       }
     }
 
+    function extractDriveFileId(archive) {
+      if (!archive) return '';
+      const rawId = String(archive.drive_file_id || '').trim();
+      if (rawId && !rawId.startsWith('demo_file_') && !rawId.startsWith('manual_')) {
+        return rawId;
+      }
+      const url = String(archive.drive_url || '').trim();
+      const matchD = url.match(/\/d\/([a-zA-Z0-9_-]{15,})/);
+      if (matchD) return matchD[1];
+      const matchId = url.match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+      if (matchId) return matchId[1];
+      return '';
+    }
+
+    async function deleteFileFromDriveBridge(fileId) {
+      const bridgeUrl = state.settings.drive_bridge_url?.trim();
+      if (!bridgeUrl || !fileId) return { skipped: true };
+
+      const resp = await fetch(bridgeUrl, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'delete',
+          fileId
+        })
+      });
+
+      let result;
+      try {
+        result = await resp.json();
+      } catch {
+        throw new Error('Respon Bridge Google Drive tidak valid. Pastikan Apps Script sudah diperbarui dengan action "delete" dan di-deploy ulang.');
+      }
+
+      if (result.status !== 'success' && result.code !== 'NOT_FOUND') {
+        throw new Error(result.message || 'Gagal menghapus file di Google Drive.');
+      }
+      return result;
+    }
+
+    function openAppsScriptBridgeModal() {
+      const scriptCode = `function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    var action = data.action || 'upload';
+
+    if (action === 'delete') {
+      var fileId = String(data.fileId || '').trim();
+      if (!fileId) {
+        return jsonResponse({ status: 'error', message: 'fileId wajib diisi.' });
+      }
+      try {
+        var file = DriveApp.getFileById(fileId);
+        file.setTrashed(true); // Pindahkan ke Sampah Google Drive
+        return jsonResponse({ status: 'success', message: 'File berhasil dihapus dari Google Drive.' });
+      } catch (err) {
+        var msg = String(err.message || err);
+        if (msg.indexOf('No item with the given ID') !== -1 || msg.indexOf('not found') !== -1) {
+          return jsonResponse({ status: 'success', code: 'NOT_FOUND', message: 'File sudah tidak ada di Google Drive.' });
+        }
+        return jsonResponse({ status: 'error', message: 'Gagal menghapus file di Drive: ' + msg });
+      }
+    }
+
+    // Default: action === 'upload'
+    var rootFolder = data.rootFolderId
+      ? DriveApp.getFolderById(data.rootFolderId)
+      : DriveApp.getRootFolder();
+
+    var yearFolder = getOrCreateSubFolder(rootFolder, data.tahunPelajaran || 'Arsip');
+    var catFolder = getOrCreateSubFolder(yearFolder, data.categoryFolder || 'Lainnya');
+
+    var bytes = Utilities.base64Decode(data.base64Data);
+    var blob = Utilities.newBlob(bytes, data.mimeType || 'application/octet-stream', data.fileName || 'dokumen');
+    var uploaded = catFolder.createFile(blob);
+    uploaded.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+    return jsonResponse({
+      status: 'success',
+      fileId: uploaded.getId(),
+      fileUrl: uploaded.getUrl()
+    });
+  } catch (err) {
+    return jsonResponse({ status: 'error', message: String(err.message || err) });
+  }
+}
+
+function getOrCreateSubFolder(parent, name) {
+  var safeName = String(name || 'Lainnya').replace(/[\\\\/:*?"<>|]/g, '_');
+  var it = parent.getFoldersByName(safeName);
+  return it.hasNext() ? it.next() : parent.createFolder(safeName);
+}
+
+function jsonResponse(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}`;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Kode Google Apps Script Bridge</h3>
+            <p class="text-xs text-slate-500 mt-0.5">Mendukung <b>Upload</b> dan <b>Hapus Otomatis</b> file di Google Drive. Deploy ulang sebagai Web App (Akses: Siapa saja).</p>
+          </div>
+          <button id="close-script-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <pre id="apps-script-code" class="p-4 rounded-2xl bg-slate-900 text-slate-100 text-[11px] font-mono overflow-x-auto max-h-80 leading-relaxed">${escapeHtml(scriptCode)}</pre>
+        <div class="flex items-center justify-end gap-2 mt-4">
+          <button id="btn-copy-script" type="button" class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold transition">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i> Salin Kode
+          </button>
+        </div>
+      `, 'max-w-2xl');
+
+      document.getElementById('close-script-modal')?.addEventListener('click', closeModal);
+      document.getElementById('btn-copy-script')?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(scriptCode);
+          showToast('Kode Apps Script berhasil disalin!', 'success');
+        } catch {
+          showToast('Gagal menyalin otomatis. Silakan blok & salin manual.', 'warning');
+        }
+      });
+    }
+
     // =========================================================================
     // 12. HALAMAN 3 & 4: JELAJAH ARSIP & ARSIP SAYA
     // =========================================================================
@@ -2329,7 +2454,10 @@
                 <input id="set-folder-id" type="text" value="${escapeHtml(state.settings.drive_root_folder_id || '')}" placeholder="Contoh: 1A2b3C4d5E6f7G8h9I0j" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
               </div>
 
-              <div class="pt-2 flex justify-end">
+              <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+                <button id="btn-show-bridge-script" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  <i data-lucide="code-2" class="w-4 h-4 text-blue-600"></i> Kode Apps Script Bridge
+                </button>
                 <button type="submit" class="px-6 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
                   Simpan Pengaturan
                 </button>
@@ -2528,23 +2656,37 @@
         renderApp();
       });
 
-      // Hapus Arsip
+      // Hapus Arsip (termasuk hapus file di Google Drive jika terhubung ke Bridge)
       document.querySelectorAll('.btn-delete-archive').forEach(btn => {
         btn.addEventListener('click', () => {
           const id = btn.getAttribute('data-delete-archive');
+          const archive = state.archives.find(a => a.id === id);
+          const bridgeUrl = state.settings.drive_bridge_url?.trim();
+          const driveFileId = extractDriveFileId(archive);
+          const willDeleteDrive = Boolean(bridgeUrl && driveFileId);
+
           openConfirmModal({
             title: 'Hapus Arsip?',
-            message: 'Metadata arsip ini akan dihapus dari SI-ARSIP. Tindakan ini tidak dapat dibatalkan.',
+            message: willDeleteDrive
+              ? 'Arsip ini akan dihapus dari SI-ARSIP sekaligus dipindahkan ke Sampah di Google Drive. Tindakan ini tidak dapat dibatalkan.'
+              : 'Metadata arsip ini akan dihapus dari SI-ARSIP. Tindakan ini tidak dapat dibatalkan.',
             confirmText: 'Ya, Hapus',
             onConfirm: async () => {
               try {
+                if (willDeleteDrive) {
+                  showToast('Menghapus file dari Google Drive...', 'info');
+                  await deleteFileFromDriveBridge(driveFileId);
+                }
                 if (!IS_PREVIEW && state.db) {
                   await deleteDoc(doc(state.db, 'archives', id));
                   await loadAllData();
                 } else {
                   state.archives = state.archives.filter(a => a.id !== id);
                 }
-                showToast('Arsip berhasil dihapus.', 'success');
+                showToast(
+                  willDeleteDrive ? 'Arsip & file di Google Drive berhasil dihapus.' : 'Arsip berhasil dihapus.',
+                  'success'
+                );
                 renderApp();
               } catch (err) {
                 showToast('Gagal menghapus arsip: ' + err.message, 'error');
@@ -2600,6 +2742,7 @@
       });
 
       // Pengaturan Sekolah & Drive (Admin)
+      document.getElementById('btn-show-bridge-script')?.addEventListener('click', openAppsScriptBridgeModal);
       document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const newSettings = {
