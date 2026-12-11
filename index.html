@@ -288,7 +288,7 @@
         "Kelas 5",
         "Kelas 6"
       ],
-      daftar_jenis_soal: ["ASAS", "ASAT", "ASTS", "UM"],
+      daftar_jenis_soal: ["ASAS", "ASAT", "ASTS", "UM", "SUMATIF", "SAS"],
       singkatan_mapel: {
         "Al Qur'an Hadis": "QH",
         "Akidah Akhlak": "AA",
@@ -318,6 +318,81 @@
       { id: "cat_kepegawaian", nama: "SK & Kepegawaian", ikon: "badge-check", warna_pastel: "rose", folder_drive: "09_SK_Kepegawaian", urutan: 9 },
       { id: "cat_dokumentasi", nama: "Dokumentasi Kegiatan", ikon: "folder-kanban", warna_pastel: "sky", folder_drive: "10_Dokumentasi_Kegiatan", urutan: 10 }
     ];
+
+    const DEFAULT_CATEGORY_GUIDES = {
+      cat_bank_soal: {
+        deskripsi: "Naskah soal ujian/penilaian beserta kunci jawaban.",
+        items: ["ASAS", "ASAT", "ASTS", "UM", "Ulangan Harian", "Kunci Jawaban"]
+      },
+      cat_kisi_kisi: {
+        deskripsi: "Kisi-kisi dan kartu soal untuk setiap penilaian/ujian.",
+        items: ["ASAS", "ASAT", "ASTS", "UM", "Kartu Soal"]
+      },
+      cat_analisis: {
+        deskripsi: "Rekap analisis butir soal, daya serap, dan ketuntasan belajar siswa.",
+        items: ["Analisis Butir Soal", "Analisis Sumatif", "Analisis SAS", "Rekap Ketuntasan"]
+      },
+      cat_surat: {
+        deskripsi: "Surat tugas, undangan rapat, notulen, atau surat izin dinas.",
+        items: ["Surat Tugas", "Undangan", "Notulen Rapat", "Surat Keterangan"]
+      },
+      cat_rapor: {
+        deskripsi: "Daftar nilai harian/sumatif, nilai SAS/SAT, dan leger nilai rapor per mapel/kelas.",
+        items: ["SUMATIF", "SAS", "Leger Kelas", "Nilai Rapor"]
+      },
+      cat_perangkat: {
+        deskripsi: "Dokumen perencanaan mengajar (Kurikulum Merdeka / K13) untuk 1 tahun atau 1 semester.",
+        items: ["CP", "ATP", "Modul Ajar", "RPP", "Prota", "Promes", "KKTP", "Kalender Pendidikan", "Jadwal Pelajaran"]
+      },
+      cat_jurnal: {
+        deskripsi: "Catatan pelaksanaan pembelajaran harian dan daftar hadir siswa.",
+        items: ["Jurnal Mengajar", "Presensi Siswa", "Rekap Kehadiran"]
+      },
+      cat_remedial: {
+        deskripsi: "Program, daftar nilai, dan soal pelaksanaan remedial maupun pengayaan.",
+        items: ["Program Remedial", "Program Pengayaan", "Nilai Remedial", "Soal Perbaikan"]
+      },
+      cat_kepegawaian: {
+        deskripsi: "SK pembagian tugas, sertifikat pelatihan/diklat, dan dokumen kepegawaian lainnya.",
+        items: ["SK Tugas Mengajar", "SK Wali Kelas", "Sertifikat Diklat", "PKG / SKP"]
+      },
+      cat_dokumentasi: {
+        deskripsi: "Foto kegiatan belajar, laporan kegiatan sekolah/madrasah, atau ekstrakurikuler.",
+        items: ["Laporan Kegiatan", "Foto Pembelajaran", "Dokumentasi PHBI", "Ekstrakurikuler"]
+      }
+    };
+
+    function getCategoryGuide(cat) {
+      if (!cat) return { deskripsi: '', items: [] };
+      const fallback = DEFAULT_CATEGORY_GUIDES[cat.id]
+        || Object.entries(DEFAULT_CATEGORY_GUIDES).find(([id]) => {
+          const def = DEFAULT_CATEGORIES.find(d => d.id === id);
+          return def && String(def.nama).toLowerCase() === String(cat.nama || '').toLowerCase();
+        })?.[1]
+        || { deskripsi: 'Unggah dokumen yang sesuai dengan kategori ini.', items: [] };
+      return {
+        deskripsi: (typeof cat.petunjuk === 'string' && cat.petunjuk.trim()) ? cat.petunjuk.trim() : fallback.deskripsi,
+        items: (Array.isArray(cat.daftar_dokumen) && cat.daftar_dokumen.length) ? cat.daftar_dokumen : fallback.items
+      };
+    }
+
+    function getSubDocOptionsForCategory(kategoriId) {
+      const cat = state.categories.find(c => c.id === kategoriId);
+      const guide = getCategoryGuide(cat);
+      const baseJenis = getJenisSoalList();
+      const combined = [];
+      const seen = new Set();
+      // Utamakan item panduan kategori tersebut, lalu tambahkan jenis penilaian umum
+      guide.items.forEach(item => {
+        const up = String(item).trim().toUpperCase();
+        if (up && !seen.has(up)) { seen.add(up); combined.push(up); }
+      });
+      baseJenis.forEach(j => {
+        const up = String(j).trim().toUpperCase();
+        if (up && !seen.has(up)) { seen.add(up); combined.push(up); }
+      });
+      return combined;
+    }
 
     const DEFAULT_GURU = [
       { id: "guru_01", username: "guru1", password: "123456", nama_lengkap: "Budi Santoso, S.Pd.", jabatan: "Guru Kelas 5", mapel_kelas: "Kelas 5A", status: "aktif" },
@@ -647,6 +722,21 @@
 
       // Migrasi nama mapel lama: "SBDP" -> "Seni Rupa" (data yang sudah tersimpan di Firestore)
       await migrateMapelName('SBDP', 'Seni Rupa', 'SENI RUPA');
+
+      // Tambahkan jenis penilaian SUMATIF & SAS satu kali ke daftar_jenis_soal yang sudah tersimpan
+      if (!state.settings.jenis_nilai_migrated && Array.isArray(state.settings.daftar_jenis_soal)) {
+        const mergedJenis = [...state.settings.daftar_jenis_soal];
+        ['SUMATIF', 'SAS'].forEach(j => {
+          if (!mergedJenis.some(x => String(x).toUpperCase() === j)) mergedJenis.push(j);
+        });
+        state.settings.daftar_jenis_soal = mergedJenis;
+        state.settings.jenis_nilai_migrated = true;
+        try {
+          await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_jenis_soal: mergedJenis, jenis_nilai_migrated: true }, { merge: true });
+        } catch (err) {
+          console.warn('Migrasi jenis penilaian gagal:', err);
+        }
+      }
 
       state.archives = arcSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
@@ -1263,12 +1353,6 @@
                   <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'checklist'}" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
                     <span>${state.session?.role === 'admin' ? 'Jelajah Repositori' : 'Checklist Kelengkapan'}</span>
                   </button>
-                  ${state.session?.role === 'admin' ? `
-                    <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center gap-2 px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition">
-                      <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
-                      <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
-                    </button>
-                  ` : ''}
                 </div>
               </div>
             </div>
@@ -1462,12 +1546,14 @@
       };
     }
 
-    function detectDefaultsFromFileName(fileName, mapelOptions, kelasOptions) {
+    function detectDefaultsFromFileName(fileName, mapelOptions, kelasOptions, kategoriId = '') {
       const baseName = String(fileName || '').replace(/\.[A-Za-z0-9]{1,6}$/, '').trim();
-      // Deteksi jenis soal
+      // Deteksi jenis penilaian / sub-dokumen (termasuk item panduan kategori seperti MODUL AJAR, ATP, CP, PROTA, PROMES)
       let jenis = '';
-      for (const j of getJenisSoalList()) {
-        if (new RegExp(`\\b${escapeRegex(j)}\\b`, 'i').test(baseName)) {
+      const jenisPool = kategoriId ? getSubDocOptionsForCategory(kategoriId) : getJenisSoalList();
+      const sortedPool = [...jenisPool].sort((a, b) => b.length - a.length);
+      for (const j of sortedPool) {
+        if (new RegExp(`(^|[^A-Za-z0-9])${escapeRegex(j)}([^A-Za-z0-9]|$)`, 'i').test(baseName)) {
           jenis = j;
           break;
         }
@@ -1568,13 +1654,16 @@
                 </select>
               </div>
 
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Jenis Penilaian / Soal</label>
+              <div id="single-jenis-wrap" class="${fileCount > 1 ? 'hidden' : ''}">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Jenis / Sub-Dokumen</label>
                 <select id="up-jenis" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
-                  <option value="">-- Tidak Ada / Bukan Soal --</option>
-                  ${getJenisSoalList().map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
+                  <option value="">-- Tidak Ada / Umum --</option>
+                  ${getSubDocOptionsForCategory(state.preselectedUploadCategory || state.categories[0]?.id).map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
                 </select>
               </div>
+
+              <!-- Petunjuk Dokumen Berdasarkan Kategori -->
+              <div id="upload-category-guide" class="sm:col-span-2"></div>
 
               <div id="single-mapel-wrap" class="${fileCount > 1 ? 'hidden' : ''}">
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran / Bidang <span class="font-normal text-slate-400">(opsional)</span></label>
@@ -1763,11 +1852,12 @@
       if (isMulti) {
         for (let i = 0; i < state.selectedFiles.length; i++) {
           const item = state.selectedFiles[i];
+          const itemJenis = item.jenis || '';
           const itemMapel = item.mapel || '-';
           const itemKelas = item.kelas || '-';
           const baseName = buildStandardFileName({
             kategoriId,
-            jenis: jenisSoal,
+            jenis: itemJenis,
             mapel: itemMapel,
             kelas: itemKelas,
             tahun,
@@ -1776,6 +1866,7 @@
           uploadJobs.push({
             uid: item.uid,
             file: item.file,
+            jenis: itemJenis,
             mapel: itemMapel,
             kelas: itemKelas,
             judul: baseName,
@@ -1795,6 +1886,7 @@
         uploadJobs.push({
           uid: state.selectedFiles[0]?.uid || 'single',
           file: oneFile,
+          jenis: jenisSoal,
           mapel,
           kelas,
           judul,
@@ -1875,7 +1967,7 @@
               deskripsi,
               nama_file: job.fileName,
               nama_file_asli: originalFileName,
-              jenis_soal: jenisSoal,
+              jenis_soal: job.jenis || '',
               tipe_file: mimeType,
               ukuran_file: fileSize,
               drive_file_id: driveFileId,
@@ -2537,17 +2629,9 @@ function jsonResponse(obj) {
           : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
         }</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${state.settings.drive_bridge_url && state.settings.drive_root_folder_id ? `
-                <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
-                  <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
-                  <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
-                </button>
-              ` : ''}
-              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-              </button>
-            </div>
+            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+            </button>
           </div>
 
           <!-- Bar Pencarian & Filter -->
@@ -2652,17 +2736,9 @@ function jsonResponse(obj) {
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Checklist Kelengkapan Arsip</h1>
               <p class="text-xs text-slate-500 mt-1">Pantau kategori dokumen yang sudah dan belum Anda unggah pada <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              ${state.settings.drive_bridge_url && state.settings.drive_root_folder_id ? `
-                <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
-                  <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
-                  <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
-                </button>
-              ` : ''}
-              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-              </button>
-            </div>
+            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+            </button>
           </div>
 
           <!-- Ringkasan Progres Kelengkapan -->
@@ -2691,6 +2767,7 @@ function jsonResponse(obj) {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${items.map(({ cat, docs, completed }) => {
         const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
+        const guide = getCategoryGuide(cat);
         return `
                 <div class="bg-white rounded-3xl p-5 shadow-soft border ${completed ? 'border-emerald-200/80' : 'border-slate-100'} flex flex-col justify-between gap-4">
                   <div>
@@ -2709,6 +2786,18 @@ function jsonResponse(obj) {
                         ${completed ? 'Sudah Diunggah' : 'Belum Diunggah'}
                       </span>
                     </div>
+
+                    ${guide.items.length ? `
+                      <div class="mt-3 p-3 rounded-2xl bg-slate-50/90 border border-slate-100">
+                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Dokumen yang diunggah:</div>
+                        <div class="flex flex-wrap gap-1.5">
+                          ${guide.items.map(it => {
+                            const hasMatch = docs.some(d => String(d.judul || d.nama_file || '').toLowerCase().includes(String(it).toLowerCase()));
+                            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${hasMatch ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-slate-600 border border-slate-200/80'}">${hasMatch ? '✓ ' : ''}${escapeHtml(it)}</span>`;
+                          }).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
 
                     ${docs.length ? `
                       <div class="mt-3.5 space-y-1.5">
@@ -3659,14 +3748,9 @@ function jsonResponse(obj) {
               </div>
 
               <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <button id="btn-show-bridge-script" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                    <i data-lucide="code-2" class="w-4 h-4 text-blue-600"></i> Kode Apps Script Bridge
-                  </button>
-                  <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
-                    <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i> ${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}
-                  </button>
-                </div>
+                <button id="btn-show-bridge-script" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                  <i data-lucide="code-2" class="w-4 h-4 text-blue-600"></i> Kode Apps Script Bridge
+                </button>
                 <button type="submit" class="px-6 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
                   Simpan Pengaturan
                 </button>
@@ -3686,17 +3770,28 @@ function jsonResponse(obj) {
               </form>
 
               <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-                ${state.categories.map(c => `
-                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                ${state.categories.map(c => {
+                  const g = getCategoryGuide(c);
+                  return `
+                  <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <i data-lucide="${escapeHtml(c.ikon || 'folder')}" class="w-4 h-4 text-blue-600 shrink-0"></i>
-                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(c.nama)}</span>
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(c.nama)}</div>
+                        ${g.items.length ? `<div class="text-[10px] text-slate-400 truncate">${escapeHtml(g.items.join(', '))}</div>` : ''}
+                      </div>
                     </div>
-                    <button data-delete-cat="${escapeHtml(c.id)}" class="btn-delete-cat p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    </button>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button data-edit-cat-guide="${escapeHtml(c.id)}" type="button" title="Atur Petunjuk & Daftar Dokumen" class="btn-edit-cat-guide p-1.5 rounded-full text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button data-delete-cat="${escapeHtml(c.id)}" type="button" class="btn-delete-cat p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
                   </div>
-                `).join('')}
+                `;
+                }).join('')}
               </div>
             </div>
           </div>
@@ -3999,6 +4094,7 @@ function jsonResponse(obj) {
             if (el) {
               const baseName = buildStandardFileName({
                 ...shared,
+                jenis: item.jenis || '',
                 mapel: item.mapel || '',
                 kelas: item.kelas || ''
               });
@@ -4036,7 +4132,7 @@ function jsonResponse(obj) {
         }
 
         // Toggle field single-file vs multi-file
-        ['single-judul-wrap', 'single-mapel-wrap', 'single-kelas-wrap', 'single-preview-wrap'].forEach(id => {
+        ['single-judul-wrap', 'single-jenis-wrap', 'single-mapel-wrap', 'single-kelas-wrap', 'single-preview-wrap'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.classList.toggle('hidden', isMulti);
         });
@@ -4065,14 +4161,20 @@ function jsonResponse(obj) {
             </div>
           `;
         } else {
+          const jenisOptions = getSubDocOptionsForCategory(shared.kategoriId);
           queueContainer.innerHTML = `
             <div class="rounded-3xl bg-slate-50 border border-slate-200/80 p-4 space-y-3">
               <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
                 <div>
                   <div class="text-xs font-extrabold text-slate-900">Daftar File Upload (${count} file)</div>
-                  <div class="text-[11px] text-slate-500">Atur Mapel & Kelas per file (otomatis terdeteksi dari nama file jika cocok).</div>
+                  <div class="text-[11px] text-slate-500">Atur Jenis (ASAS/SUMATIF/SAS), Mapel, & Kelas per file (otomatis terdeteksi dari nama file jika cocok).</div>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
+                  <select id="bulk-apply-jenis" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 outline-none">
+                    <option value="">Set Semua Jenis...</option>
+                    <option value="__CLEAR__">Tanpa Jenis</option>
+                    ${jenisOptions.map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
+                  </select>
                   <select id="bulk-apply-mapel" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 outline-none">
                     <option value="">Set Semua Mapel...</option>
                     ${mapelOptions.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
@@ -4090,6 +4192,7 @@ function jsonResponse(obj) {
                 ${state.selectedFiles.map((item, idx) => {
             const previewName = buildStandardFileName({
               ...shared,
+              jenis: item.jenis || '',
               mapel: item.mapel || '',
               kelas: item.kelas || ''
             }) + getFileExtension(item.file.name);
@@ -4107,13 +4210,17 @@ function jsonResponse(obj) {
                           <i data-lucide="x" class="w-4 h-4"></i>
                         </button>
                       </div>
-                      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <select data-queue-jenis="${escapeHtml(item.uid)}" class="sel-queue-jenis w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
+                          <option value="">-- Jenis (Opsional) --</option>
+                          ${jenisOptions.map(j => `<option value="${escapeHtml(j)}" ${item.jenis === j ? 'selected' : ''}>${escapeHtml(j)}</option>`).join('')}
+                        </select>
                         <select data-queue-mapel="${escapeHtml(item.uid)}" class="sel-queue-mapel w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
-                          <option value="">-- Tanpa Mapel / Umum (Opsional) --</option>
+                          <option value="">-- Mapel (Opsional) --</option>
                           ${mapelOptions.map(m => `<option value="${escapeHtml(m)}" ${item.mapel === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
                         </select>
                         <select data-queue-kelas="${escapeHtml(item.uid)}" class="sel-queue-kelas w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
-                          <option value="">-- Tanpa Kelas / Gabungan (Opsional) --</option>
+                          <option value="">-- Kelas / Gabungan --</option>
                           ${kelasOptions.map(k => `<option value="${escapeHtml(k)}" ${item.kelas === k ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
                         </select>
                       </div>
@@ -4143,6 +4250,13 @@ function jsonResponse(obj) {
           if (fileInput) fileInput.value = '';
           refreshUploadQueueUI();
         });
+        document.getElementById('bulk-apply-jenis')?.addEventListener('change', (ev) => {
+          const val = ev.target.value;
+          if (!val) return;
+          const nextVal = val === '__CLEAR__' ? '' : val;
+          state.selectedFiles.forEach(it => { it.jenis = nextVal; });
+          refreshUploadQueueUI();
+        });
         document.getElementById('bulk-apply-mapel')?.addEventListener('change', (ev) => {
           const val = ev.target.value;
           if (!val) return;
@@ -4155,6 +4269,16 @@ function jsonResponse(obj) {
           const nextVal = val === '__CLEAR__' ? '' : val;
           state.selectedFiles.forEach(it => { it.kelas = nextVal; });
           refreshUploadQueueUI();
+        });
+        queueContainer.querySelectorAll('.sel-queue-jenis').forEach(sel => {
+          sel.addEventListener('change', (ev) => {
+            const uid = sel.getAttribute('data-queue-jenis');
+            const target = state.selectedFiles.find(it => it.uid === uid);
+            if (target) {
+              target.jenis = ev.target.value;
+              updateFileNamePreview();
+            }
+          });
         });
         queueContainer.querySelectorAll('.sel-queue-mapel').forEach(sel => {
           sel.addEventListener('change', (ev) => {
@@ -4186,6 +4310,7 @@ function jsonResponse(obj) {
         const { mapelOptions, kelasOptions } = getUploadOptionsForCurrentUser();
         const curMapel = document.getElementById('up-mapel')?.value || '';
         const curKelas = document.getElementById('up-kelas')?.value || '';
+        const curJenis = document.getElementById('up-jenis')?.value || '';
         const jenisEl = document.getElementById('up-jenis');
 
         let detectedJenisFirst = '';
@@ -4194,11 +4319,12 @@ function jsonResponse(obj) {
             it => it.file.name === f.name && it.file.size === f.size && it.file.lastModified === f.lastModified
           );
           if (dup) return;
-          const det = detectDefaultsFromFileName(f.name, mapelOptions, kelasOptions);
+          const det = detectDefaultsFromFileName(f.name, mapelOptions, kelasOptions, document.getElementById('up-kategori')?.value || '');
           if (!detectedJenisFirst && det.jenis) detectedJenisFirst = det.jenis;
           state.selectedFiles.push({
             uid: 'qf_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
             file: f,
+            jenis: det.jenis || curJenis,
             mapel: det.mapel || curMapel,
             kelas: det.kelas || curKelas
           });
@@ -4220,14 +4346,86 @@ function jsonResponse(obj) {
         refreshUploadQueueUI();
       };
 
+      const renderCategoryGuideBox = () => {
+        const guideBox = document.getElementById('upload-category-guide');
+        const katId = document.getElementById('up-kategori')?.value;
+        const cat = state.categories.find(c => c.id === katId);
+        if (!guideBox || !cat) return;
+        const guide = getCategoryGuide(cat);
+
+        // Sinkronkan opsi dropdown #up-jenis sesuai kategori aktif
+        const jenisSel = document.getElementById('up-jenis');
+        if (jenisSel) {
+          const prevVal = jenisSel.value;
+          const opts = getSubDocOptionsForCategory(katId);
+          jenisSel.innerHTML = `<option value="">-- Tidak Ada / Umum --</option>` +
+            opts.map(j => `<option value="${escapeHtml(j)}" ${prevVal === j ? 'selected' : ''}>${escapeHtml(j)}</option>`).join('');
+        }
+
+        guideBox.innerHTML = `
+          <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2.5">
+            <div class="flex items-start gap-2.5">
+              <div class="w-7 h-7 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 mt-0.5">
+                <i data-lucide="lightbulb" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-extrabold text-indigo-950">Petunjuk Upload — ${escapeHtml(cat.nama)}</div>
+                <p class="text-[11px] text-indigo-800/80 mt-0.5 leading-relaxed">${escapeHtml(guide.deskripsi)}</p>
+              </div>
+            </div>
+            ${guide.items.length ? `
+              <div>
+                <div class="text-[10px] font-bold text-indigo-700/80 mb-1.5">Contoh dokumen yang diunggah <span class="font-normal">(klik untuk langsung pasang ke nama file)</span>:</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${guide.items.map(it => `
+                    <button type="button" data-pick-subdoc="${escapeHtml(String(it).toUpperCase())}" class="btn-pick-subdoc px-2.5 py-1 rounded-full bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200/80 text-[11px] font-bold transition shadow-sm">
+                      ${escapeHtml(it)}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+        if (window.lucide) lucide.createIcons({ root: guideBox });
+
+        guideBox.querySelectorAll('.btn-pick-subdoc').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const val = chip.getAttribute('data-pick-subdoc') || '';
+            if (!val) return;
+            if (state.selectedFiles.length > 1) {
+              state.selectedFiles.forEach(it => { if (!it.jenis) it.jenis = val; });
+              refreshUploadQueueUI();
+              showToast(`Sub-dokumen "${val}" diterapkan ke file yang belum punya jenis.`, 'info');
+            } else {
+              const sel = document.getElementById('up-jenis');
+              if (sel) {
+                sel.value = val;
+                updateFileNamePreview();
+              }
+            }
+          });
+        });
+      };
+
       document.getElementById('up-judul')?.addEventListener('input', (e) => {
         judulTouched = e.target.value.trim() !== '';
         if (!judulTouched) updateFileNamePreview();
       });
-      ['up-kategori', 'up-jenis', 'up-mapel', 'up-kelas', 'up-semester'].forEach(id => {
+      document.getElementById('up-kategori')?.addEventListener('change', () => {
+        renderCategoryGuideBox();
+        if (state.selectedFiles.length > 1) {
+          refreshUploadQueueUI();
+        } else {
+          updateFileNamePreview();
+        }
+      });
+      ['up-jenis', 'up-mapel', 'up-kelas', 'up-semester'].forEach(id => {
         document.getElementById(id)?.addEventListener('change', updateFileNamePreview);
       });
       document.getElementById('up-tahun')?.addEventListener('input', updateFileNamePreview);
+
+      renderCategoryGuideBox();
 
       fileInput?.addEventListener('change', (e) => {
         addFilesToQueue(e.target.files);
@@ -4356,10 +4554,7 @@ function jsonResponse(obj) {
         });
       });
 
-      // Pengaturan Sekolah & Drive (Admin & Guru)
-      document.querySelectorAll('.btn-sync-drive').forEach(btn => {
-        btn.addEventListener('click', () => syncArchivesFromDrive({ silent: false }));
-      });
+      // Pengaturan Sekolah & Drive (Admin)
       document.getElementById('btn-show-bridge-script')?.addEventListener('click', openAppsScriptBridgeModal);
       document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -4410,6 +4605,62 @@ function jsonResponse(obj) {
         } catch (err) {
           showToast('Gagal menambah kategori: ' + err.message, 'error');
         }
+      });
+
+      document.querySelectorAll('.btn-edit-cat-guide').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-edit-cat-guide');
+          const cat = state.categories.find(c => c.id === id);
+          if (!cat) return;
+          const guide = getCategoryGuide(cat);
+          openModal(`
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900">Atur Petunjuk Kategori</h3>
+                <p class="text-xs text-slate-500 mt-0.5">${escapeHtml(cat.nama)}</p>
+              </div>
+              <button id="close-cat-guide-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <form id="cat-guide-form" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Deskripsi Singkat Petunjuk</label>
+                <textarea id="cg-desc" rows="2" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500 resize-none">${escapeHtml(guide.deskripsi)}</textarea>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Daftar Dokumen yang Diunggah <span class="font-normal text-slate-400">(pisahkan dengan koma)</span></label>
+                <textarea id="cg-items" rows="3" placeholder="Contoh: CP, ATP, Modul Ajar, Prota, Promes, KKTP" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500 resize-none">${escapeHtml(guide.items.join(', '))}</textarea>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button type="button" id="cancel-cat-guide-modal" class="px-4 py-2.5 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">Batal</button>
+                <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold">Simpan Petunjuk</button>
+              </div>
+            </form>
+          `, 'max-w-lg');
+          document.getElementById('close-cat-guide-modal')?.addEventListener('click', closeModal);
+          document.getElementById('cancel-cat-guide-modal')?.addEventListener('click', closeModal);
+          document.getElementById('cat-guide-form')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const petunjuk = document.getElementById('cg-desc').value.trim();
+            const daftar_dokumen = document.getElementById('cg-items').value
+              .split(',')
+              .map(s => s.trim())
+              .filter(Boolean);
+            try {
+              if (!IS_PREVIEW && state.db) {
+                await updateDoc(doc(state.db, 'categories', cat.id), { petunjuk, daftar_dokumen });
+                await loadAllData();
+              } else {
+                cat.petunjuk = petunjuk;
+                cat.daftar_dokumen = daftar_dokumen;
+              }
+              closeModal();
+              showToast('Petunjuk kategori berhasil disimpan!', 'success');
+              renderApp();
+            } catch (err) {
+              showToast('Gagal menyimpan petunjuk: ' + err.message, 'error');
+            }
+          });
+        });
       });
 
       document.querySelectorAll('.btn-delete-cat').forEach(btn => {
