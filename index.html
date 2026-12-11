@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -9,12 +10,14 @@
   <title>SI-ARSIP — Sistem Informasi Arsip Digital Guru</title>
 
   <!-- PWA Manifest sebagai Data URI (Wajib 1 File) -->
-  <link rel="manifest" href='data:application/manifest+json;utf8,{"name":"SI-ARSIP Digital Guru","short_name":"SI-ARSIP","start_url":".","display":"standalone","background_color":"#F4F8FD","theme_color":"#1D74F5","description":"Aplikasi manajemen dan arsip dokumen guru terintegrasi Google Drive dan Firebase.","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27120%27 fill=%27%231D74F5%27/%3E%3Cpath d=%27M140 160h96l36 40h100c22 0 40 18 40 40v132c0 22-18 40-40 40H140c-22 0-40-18-40-40V200c0-22 18-40 40-40z%27 fill=%27%23FFFFFF%27/%3E%3Ccircle cx=%27256%27 cy=%27292%27 r=%2742%27 fill=%27%235B5CE6%27/%3E%3C/svg%3E","sizes":"512x512","type":"image/svg+xml","purpose":"any maskable"}]}' />
+  <link rel="manifest"
+    href='data:application/manifest+json;utf8,{"name":"SI-ARSIP Digital Guru","short_name":"SI-ARSIP","start_url":".","display":"standalone","background_color":"#F4F8FD","theme_color":"#1D74F5","description":"Aplikasi manajemen dan arsip dokumen guru terintegrasi Google Drive dan Firebase.","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27120%27 fill=%27%231D74F5%27/%3E%3Cpath d=%27M140 160h96l36 40h100c22 0 40 18 40 40v132c0 22-18 40-40 40H140c-22 0-40-18-40-40V200c0-22 18-40 40-40z%27 fill=%27%23FFFFFF%27/%3E%3Ccircle cx=%27256%27 cy=%27292%27 r=%2742%27 fill=%27%235B5CE6%27/%3E%3C/svg%3E","sizes":"512x512","type":"image/svg+xml","purpose":"any maskable"}]}' />
 
   <!-- Google Fonts: Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet" />
 
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -48,7 +51,8 @@
 
   <style>
     /* Reset agar Full-Page menutupi elemen bawaan Blogger tanpa edit XML */
-    html, body {
+    html,
+    body {
       margin: 0 !important;
       padding: 0 !important;
       overflow: hidden !important;
@@ -62,13 +66,16 @@
       width: 6px;
       height: 6px;
     }
+
     #si-arsip-root ::-webkit-scrollbar-track {
       background: transparent;
     }
+
     #si-arsip-root ::-webkit-scrollbar-thumb {
       background: #CBD5E1;
       border-radius: 9999px;
     }
+
     #si-arsip-root ::-webkit-scrollbar-thumb:hover {
       background: #94A3B8;
     }
@@ -93,17 +100,33 @@
 
     /* Animasi Halus */
     @keyframes fadeSlideUp {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
+
     .animate-fade-up {
       animation: fadeSlideUp 0.28s ease-out forwards;
     }
 
     @keyframes floatSlow {
-      0%, 100% { transform: translateY(0px); }
-      50% { transform: translateY(-7px); }
+
+      0%,
+      100% {
+        transform: translateY(0px);
+      }
+
+      50% {
+        transform: translateY(-7px);
+      }
     }
+
     .animate-float {
       animation: floatSlow 4s ease-in-out infinite;
     }
@@ -112,11 +135,14 @@
     .desktop-sidebar {
       display: flex;
     }
+
     .mobile-bottom-nav {
       display: none;
     }
+
     .main-shell-padding {
-      padding-left: 16rem; /* w-64 */
+      padding-left: 16rem;
+      /* w-64 */
       padding-bottom: 2rem;
     }
 
@@ -124,9 +150,11 @@
       .desktop-sidebar {
         display: none !important;
       }
+
       .mobile-bottom-nav {
         display: flex !important;
       }
+
       .main-shell-padding {
         padding-left: 0 !important;
         padding-bottom: 6.5rem !important;
@@ -134,12 +162,15 @@
     }
   </style>
 </head>
+
 <body>
   <!-- Root Fullscreen Container -->
-  <div id="si-arsip-root" class="fixed inset-0 z-[99999] bg-[#F4F8FD] overflow-y-auto overflow-x-hidden antialiased text-slate-900">
+  <div id="si-arsip-root"
+    class="fixed inset-0 z-[99999] bg-[#F4F8FD] overflow-y-auto overflow-x-hidden antialiased text-slate-900">
     <!-- Loading Screen Awal -->
     <div id="app-loader" class="min-h-screen w-full flex flex-col items-center justify-center p-6">
-      <div class="w-16 h-16 rounded-3xl bg-blue-600 text-white flex items-center justify-center shadow-glass mb-4 animate-bounce">
+      <div
+        class="w-16 h-16 rounded-3xl bg-blue-600 text-white flex items-center justify-center shadow-glass mb-4 animate-bounce">
         <i data-lucide="folder-archive" class="w-8 h-8"></i>
       </div>
       <h2 class="text-lg font-bold text-slate-900">Memuat SI-ARSIP...</h2>
@@ -150,10 +181,14 @@
     <div id="app-mount" class="hidden min-h-screen w-full"></div>
 
     <!-- Container Toast Notifikasi -->
-    <div id="toast-container" class="fixed top-5 right-5 z-[100020] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none"></div>
+    <div id="toast-container"
+      class="fixed top-5 right-5 z-[100020] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none">
+    </div>
 
     <!-- Container Modal Umum & Konfirmasi -->
-    <div id="modal-container" class="hidden fixed inset-0 z-[100010] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"></div>
+    <div id="modal-container"
+      class="hidden fixed inset-0 z-[100010] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    </div>
   </div>
 
   <!-- Script Utama Tipe Module -->
@@ -213,7 +248,7 @@
           `;
           const blob = new Blob([swCode], { type: 'application/javascript' });
           const swUrl = URL.createObjectURL(blob);
-          navigator.serviceWorker.register(swUrl).catch(() => {});
+          navigator.serviceWorker.register(swUrl).catch(() => { });
         }
       } catch (e) {
         // Abaikan jika browser/iframe tidak mengizinkan Blob SW
@@ -711,6 +746,9 @@
         renderApp();
         if (state.firebaseError) {
           showToast(state.firebaseError, 'warning');
+        } else if (state.session && state.settings.drive_bridge_url && state.settings.drive_root_folder_id) {
+          // Sinkronisasi otomatis di latar belakang agar file yang ditambah/dihapus di Drive langsung terupdate
+          syncArchivesFromDrive({ silent: true });
         }
       }
     }
@@ -772,7 +810,7 @@
       state.activePage = 'dashboard';
       showToast(`Selamat datang, ${state.session.nama}!`, 'success');
       if (!IS_PREVIEW && state.db) {
-        try { await loadAllData(); } catch {}
+        try { await loadAllData(); } catch { }
       }
       renderApp();
     }
@@ -798,7 +836,7 @@
           localStorage.removeItem('si_arsip_guru_session');
           state.activePage = 'dashboard';
           showToast('Berhasil masuk sebagai Admin!', 'success');
-          try { await loadAllData(); } catch {}
+          try { await loadAllData(); } catch { }
           renderApp();
         } catch (err) {
           let msg = 'Email atau Kata Sandi Admin salah.';
@@ -859,7 +897,7 @@
 
     async function handleLogout() {
       if (!IS_PREVIEW && state.auth && (state.session?.role === 'admin' || state.session?.impersonatedByAdmin)) {
-        try { await signOut(state.auth); } catch {}
+        try { await signOut(state.auth); } catch { }
       }
       sessionStorage.removeItem('si_arsip_impersonated_guru');
       localStorage.removeItem('si_arsip_guru_session');
@@ -1011,9 +1049,9 @@
               <!-- Info Akun Demo Bawaan -->
               <div class="mt-7 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500 leading-relaxed">
                 ${isGuru
-                  ? `<span class="font-bold text-slate-700">Info Login Guru:</span> Akun bawaan otomatis <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">guru1</code> sandi <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">123456</code> (atau akun yang dibuat oleh Admin).`
-                  : `<span class="font-bold text-slate-700">Info Login Admin:</span> Gunakan email & kata sandi Admin yang terdaftar di menu <b>Authentication → Users</b> Firebase Console Anda.`
-                }
+          ? `<span class="font-bold text-slate-700">Info Login Guru:</span> Akun bawaan otomatis <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">guru1</code> sandi <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">123456</code> (atau akun yang dibuat oleh Admin).`
+          : `<span class="font-bold text-slate-700">Info Login Admin:</span> Gunakan email & kata sandi Admin yang terdaftar di menu <b>Authentication → Users</b> Firebase Console Anda.`
+        }
               </div>
             </div>
           </div>
@@ -1063,18 +1101,17 @@
             <!-- Menu Navigasi -->
             <nav class="space-y-1.5">
               ${navItems.map(item => {
-                const active = state.activePage === item.id;
-                return `
-                  <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left transition-all ${
-                    active
-                      ? 'bg-[#EAF4FF] text-[#1D74F5]'
-                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                  }">
+        const active = state.activePage === item.id;
+        return `
+                  <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-left transition-all ${active
+            ? 'bg-[#EAF4FF] text-[#1D74F5]'
+            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+          }">
                     <i data-lucide="${item.icon}" class="w-4 h-4 shrink-0 ${active ? 'text-[#1D74F5]' : 'text-slate-400'}"></i>
                     <span class="truncate">${item.label}</span>
                   </button>
                 `;
-              }).join('')}
+      }).join('')}
             </nav>
           </div>
 
@@ -1094,8 +1131,8 @@
               </div>
               <p class="text-[11px] text-slate-600 leading-relaxed mb-3">
                 ${driveConnected
-                  ? 'Upload file langsung tersimpan otomatis ke folder Drive sekolah.'
-                  : 'Hubungkan URL Bridge Drive di menu pengaturan Admin.'}
+          ? 'Upload file langsung tersimpan otomatis ke folder Drive sekolah.'
+          : 'Hubungkan URL Bridge Drive di menu pengaturan Admin.'}
               </p>
               <button data-nav="${state.session?.role === 'admin' ? 'settings' : 'upload'}" class="nav-btn w-full py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm">
                 ${state.session?.role === 'admin' ? 'Atur Drive' : 'Upload Cepat'}
@@ -1127,16 +1164,15 @@
       return `
         <nav class="mobile-bottom-nav fixed bottom-3 left-3 right-3 z-50 glass-panel rounded-3xl shadow-glass px-2 py-2 items-center justify-around">
           ${navItems.map(item => {
-            const active = state.activePage === item.id;
-            return `
-              <button data-nav="${item.id}" class="nav-btn flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl transition-all ${
-                active ? 'text-[#1D74F5] bg-blue-50/90' : 'text-slate-400'
-              }">
+        const active = state.activePage === item.id;
+        return `
+              <button data-nav="${item.id}" class="nav-btn flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl transition-all ${active ? 'text-[#1D74F5] bg-blue-50/90' : 'text-slate-400'
+          }">
                 <i data-lucide="${item.icon}" class="w-5 h-5"></i>
                 <span class="text-[10px] font-bold leading-none">${item.shortLabel || item.label.split(' ')[0]}</span>
               </button>
             `;
-          }).join('')}
+      }).join('')}
         </nav>
       `;
     }
@@ -1259,9 +1295,9 @@
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 ${topCategories.map(cat => {
-                  const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
-                  const count = visibleArchives.filter(a => a.kategori_id === cat.id).length;
-                  return `
+        const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
+        const count = visibleArchives.filter(a => a.kategori_id === cat.id).length;
+        return `
                     <button data-filter-cat="${cat.id}" class="cat-quick-btn text-left p-4 rounded-2xl border ${style.card} transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3">
                       <div class="w-10 h-10 rounded-full ${style.iconBg} flex items-center justify-center shadow-sm">
                         <i data-lucide="${escapeHtml(cat.ikon || 'folder')}" class="w-4 h-4"></i>
@@ -1275,7 +1311,7 @@
                       </div>
                     </button>
                   `;
-                }).join('')}
+      }).join('')}
               </div>
             </div>
 
@@ -1375,9 +1411,9 @@
               ` : `
                 <div class="space-y-2">
                   ${leaderboard.map((item, idx) => {
-                    const isMe = item.id === state.session?.id;
-                    const rankColors = ['bg-amber-400 text-white', 'bg-slate-300 text-slate-700', 'bg-orange-300 text-white'];
-                    return `
+        const isMe = item.id === state.session?.id;
+        const rankColors = ['bg-amber-400 text-white', 'bg-slate-300 text-slate-700', 'bg-orange-300 text-white'];
+        return `
                       <div class="flex items-center justify-between p-2.5 rounded-2xl ${isMe ? 'bg-[#EAF4FF]' : 'hover:bg-slate-50'} transition">
                         <div class="flex items-center gap-3 min-w-0">
                           <span class="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${rankColors[idx] || 'bg-slate-100 text-slate-500'}">
@@ -1393,7 +1429,7 @@
                         <span class="text-xs font-extrabold text-slate-600 shrink-0 ml-2">${item.total} file</span>
                       </div>
                     `;
-                  }).join('')}
+      }).join('')}
                 </div>
               `}
             </div>
@@ -1490,15 +1526,15 @@
                 </div>
                 <div id="file-selected-name" class="text-sm font-bold text-slate-800">
                   ${fileCount === 0
-                    ? 'Klik untuk pilih 1 atau banyak file, atau seret ke sini'
-                    : fileCount === 1
-                      ? escapeHtml(state.selectedFiles[0].file.name)
-                      : `${fileCount} file dipilih — klik atau seret lagi untuk menambah file`}
+          ? 'Klik untuk pilih 1 atau banyak file, atau seret ke sini'
+          : fileCount === 1
+            ? escapeHtml(state.selectedFiles[0].file.name)
+            : `${fileCount} file dipilih — klik atau seret lagi untuk menambah file`}
                 </div>
                 <div id="file-selected-meta" class="text-xs text-slate-400 mt-1">
                   ${fileCount === 0
-                    ? 'Bisa langsung pilih beberapa file soal (Ctrl+Klik / blok) sekaligus'
-                    : `Total ukuran: ${formatBytes(state.selectedFiles.reduce((s, it) => s + (it.file.size || 0), 0))}`}
+          ? 'Bisa langsung pilih beberapa file soal (Ctrl+Klik / blok) sekaligus'
+          : `Total ukuran: ${formatBytes(state.selectedFiles.reduce((s, it) => s + (it.file.size || 0), 0))}`}
                 </div>
                 <input id="file-upload-input" type="file" multiple class="hidden" />
               </label>
@@ -2107,24 +2143,27 @@
       };
     }
 
-    async function syncArchivesFromDrive() {
+    async function syncArchivesFromDrive({ silent = false } = {}) {
       if (state.isSyncingDrive) return;
       const bridgeUrl = state.settings.drive_bridge_url?.trim();
       const rootFolderId = state.settings.drive_root_folder_id?.trim();
 
       if (!bridgeUrl) {
-        showToast('URL Web App Bridge Google Drive belum diisi di menu Kategori & Drive.', 'warning');
+        if (!silent) showToast('URL Web App Bridge Google Drive belum diisi di menu Kategori & Drive.', 'warning');
         return;
       }
       if (!rootFolderId) {
-        showToast('Isi terlebih dahulu "ID Folder Utama Google Drive" di menu Kategori & Drive agar sinkronisasi tepat sasaran.', 'warning');
+        if (!silent) showToast('Isi terlebih dahulu "ID Folder Utama Google Drive" di menu Kategori & Drive agar sinkronisasi tepat sasaran.', 'warning');
         return;
       }
 
       state.isSyncingDrive = true;
-      renderApp();
-      showToast('Memindai folder Google Drive...', 'info');
+      if (!silent) {
+        renderApp();
+        showToast('Memindai folder Google Drive...', 'info');
+      }
 
+      let hasChanges = false;
       try {
         const existingIds = new Set(
           state.archives.map(a => extractDriveFileId(a)).filter(Boolean)
@@ -2184,7 +2223,8 @@
           removed++;
         }
 
-        if ((added > 0 || removed > 0) && !IS_PREVIEW && state.db) {
+        hasChanges = added > 0 || removed > 0;
+        if (hasChanges && !IS_PREVIEW && state.db) {
           await loadAllData();
         }
 
@@ -2194,15 +2234,15 @@
 
         if (parts.length > 0) {
           showToast(`Sinkronisasi selesai: ${parts.join(', ')}.`, 'success');
-        } else {
+        } else if (!silent) {
           showToast(`Google Drive sudah sinkron (${driveFiles.length} file aktif, tidak ada perubahan).`, 'info');
         }
       } catch (err) {
         console.error(err);
-        showToast('Sinkronisasi Drive gagal: ' + err.message, 'error');
+        if (!silent) showToast('Sinkronisasi Drive gagal: ' + err.message, 'error');
       } finally {
         state.isSyncingDrive = false;
-        renderApp();
+        if (!silent || hasChanges) renderApp();
       }
     }
 
@@ -2453,12 +2493,12 @@ function jsonResponse(obj) {
             <div>
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">${onlyMine ? 'Arsip Saya' : 'Jelajah Arsip Sekolah'}</h1>
               <p class="text-xs text-slate-500 mt-1">${onlyMine
-                ? `Menampilkan ${filtered.length} dari ${baseList.length} dokumen arsip Anda`
-                : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
-              }</p>
+          ? `Menampilkan ${filtered.length} dari ${baseList.length} dokumen arsip Anda`
+          : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
+        }</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${!onlyMine && state.session?.role === 'admin' ? `
+              ${state.settings.drive_bridge_url && state.settings.drive_root_folder_id ? `
                 <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
                   <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
                   <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
@@ -2573,7 +2613,7 @@ function jsonResponse(obj) {
               <p class="text-xs text-slate-500 mt-1">Pantau kategori dokumen yang sudah dan belum Anda unggah pada <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              ${!onlyMine && state.session?.role === 'admin' ? `
+              ${state.settings.drive_bridge_url && state.settings.drive_root_folder_id ? `
                 <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
                   <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
                   <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
@@ -2610,8 +2650,8 @@ function jsonResponse(obj) {
           <!-- Daftar Checklist Kategori -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${items.map(({ cat, docs, completed }) => {
-              const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
-              return `
+        const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
+        return `
                 <div class="bg-white rounded-3xl p-5 shadow-soft border ${completed ? 'border-emerald-200/80' : 'border-slate-100'} flex flex-col justify-between gap-4">
                   <div>
                     <div class="flex items-start justify-between gap-3">
@@ -2657,7 +2697,7 @@ function jsonResponse(obj) {
                   </div>
                 </div>
               `;
-            }).join('')}
+      }).join('')}
           </div>
         </div>
       `;
@@ -2802,9 +2842,9 @@ function jsonResponse(obj) {
             ` : `
               <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
                 ${folders.map(f => {
-                  const style = PASTEL_STYLES[f.color] || PASTEL_STYLES.sky;
-                  const totalSize = f.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
-                  return `
+        const style = PASTEL_STYLES[f.color] || PASTEL_STYLES.sky;
+        const totalSize = f.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
+        return `
                     <button data-open-folder="${escapeHtml(f.key)}" type="button" class="btn-open-folder text-left p-5 rounded-3xl border ${style.card} transition-all duration-200 hover:-translate-y-0.5 shadow-soft flex flex-col justify-between gap-4">
                       <div class="flex items-center justify-between gap-2">
                         <div class="w-11 h-11 rounded-2xl ${style.iconBg} flex items-center justify-center shadow-sm">
@@ -2821,7 +2861,7 @@ function jsonResponse(obj) {
                       </div>
                     </button>
                   `;
-                }).join('')}
+      }).join('')}
               </div>
             `}
           `}
@@ -2872,10 +2912,10 @@ function jsonResponse(obj) {
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
                   ${state.teachers.length ? state.teachers.map(t => {
-                    const kelasList = Array.isArray(t.kelas_ampu) ? t.kelas_ampu : [];
-                    const mapelList = Array.isArray(t.mapel_ampu) ? t.mapel_ampu : [];
-                    const isWali = t.tipe_guru === 'wali_kelas';
-                    return `
+        const kelasList = Array.isArray(t.kelas_ampu) ? t.kelas_ampu : [];
+        const mapelList = Array.isArray(t.mapel_ampu) ? t.mapel_ampu : [];
+        const isWali = t.tipe_guru === 'wali_kelas';
+        return `
                     <tr class="hover:bg-slate-50/70 transition">
                       <td class="py-3.5 px-5 font-bold text-slate-900">${escapeHtml(t.nama_lengkap)}</td>
                       <td class="py-3.5 px-5 font-mono text-indigo-600 font-semibold">${escapeHtml(t.username)}</td>
@@ -2887,9 +2927,9 @@ function jsonResponse(obj) {
                             ${isWali ? 'Wali Kelas' : 'Guru Mapel'}
                           </span>
                           ${kelasList.length
-                            ? kelasList.map(k => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtml(k)}</span>`).join('')
-                            : '<span class="text-[10px] text-slate-400 italic">Semua kelas</span>'
-                          }
+            ? kelasList.map(k => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtml(k)}</span>`).join('')
+            : '<span class="text-[10px] text-slate-400 italic">Semua kelas</span>'
+          }
                         </div>
                         <div class="text-[11px] text-slate-500 truncate" title="${escapeHtml(mapelList.join(', ') || 'Semua mapel')}">
                           ${mapelList.length ? escapeHtml(mapelList.join(', ')) : '<span class="text-slate-400 italic">Semua mapel</span>'}
@@ -2909,7 +2949,7 @@ function jsonResponse(obj) {
                       </td>
                     </tr>
                   `;
-                  }).join('') : `
+      }).join('') : `
                     <tr>
                       <td colspan="7" class="py-12 px-5 text-center text-slate-400">
                         Belum ada data guru. Klik <strong>Tambah Guru</strong> atau <strong>Impor (.xlsx)</strong> untuk menambahkan.
@@ -3634,7 +3674,7 @@ function jsonResponse(obj) {
 
             <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
               ${(Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).length
-                ? (Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).map((m, idx) => `
+          ? (Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).map((m, idx) => `
                   <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <i data-lucide="book-open" class="w-4 h-4 text-emerald-600 shrink-0"></i>
@@ -3651,8 +3691,8 @@ function jsonResponse(obj) {
                     </div>
                   </div>
                 `).join('')
-                : `<div class="text-xs text-slate-400 text-center py-6">Belum ada mata pelajaran. Tambahkan di atas.</div>`
-              }
+          : `<div class="text-xs text-slate-400 text-center py-6">Belum ada mata pelajaran. Tambahkan di atas.</div>`
+        }
             </div>
           </div>
 
@@ -3668,7 +3708,7 @@ function jsonResponse(obj) {
 
             <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
               ${(Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).length
-                ? (Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).map((k, idx) => `
+          ? (Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).map((k, idx) => `
                   <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <i data-lucide="graduation-cap" class="w-4 h-4 text-sky-600 shrink-0"></i>
@@ -3679,8 +3719,8 @@ function jsonResponse(obj) {
                     </button>
                   </div>
                 `).join('')
-                : `<div class="text-xs text-slate-400 text-center py-6">Belum ada daftar kelas. Tambahkan di atas.</div>`
-              }
+          : `<div class="text-xs text-slate-400 text-center py-6">Belum ada daftar kelas. Tambahkan di atas.</div>`
+        }
             </div>
           </div>
 
@@ -4005,12 +4045,12 @@ function jsonResponse(obj) {
 
               <div class="space-y-2.5 max-h-96 overflow-y-auto pr-1">
                 ${state.selectedFiles.map((item, idx) => {
-                  const previewName = buildStandardFileName({
-                    ...shared,
-                    mapel: item.mapel || '',
-                    kelas: item.kelas || ''
-                  }) + getFileExtension(item.file.name);
-                  return `
+            const previewName = buildStandardFileName({
+              ...shared,
+              mapel: item.mapel || '',
+              kelas: item.kelas || ''
+            }) + getFileExtension(item.file.name);
+            return `
                     <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex items-center gap-2 min-w-0">
@@ -4040,7 +4080,7 @@ function jsonResponse(obj) {
                       </div>
                     </div>
                   `;
-                }).join('')}
+          }).join('')}
               </div>
             </div>
           `;
@@ -4273,9 +4313,9 @@ function jsonResponse(obj) {
         });
       });
 
-      // Pengaturan Sekolah & Drive (Admin)
+      // Pengaturan Sekolah & Drive (Admin & Guru)
       document.querySelectorAll('.btn-sync-drive').forEach(btn => {
-        btn.addEventListener('click', syncArchivesFromDrive);
+        btn.addEventListener('click', () => syncArchivesFromDrive({ silent: false }));
       });
       document.getElementById('btn-show-bridge-script')?.addEventListener('click', openAppsScriptBridgeModal);
       document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
@@ -4554,4 +4594,5 @@ function jsonResponse(obj) {
     initApp();
   </script>
 </body>
+
 </html>
