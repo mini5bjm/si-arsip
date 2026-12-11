@@ -272,12 +272,13 @@
       { id: "cat_kisi_kisi", nama: "Kisi-Kisi Soal", ikon: "list-checks", warna_pastel: "rose", folder_drive: "02_Kisi_Kisi_Soal", urutan: 2 },
       { id: "cat_analisis", nama: "Analisis Hasil Ulangan", ikon: "bar-chart-3", warna_pastel: "emerald", folder_drive: "03_Analisis_Hasil_Ulangan", urutan: 3 },
       { id: "cat_surat", nama: "Surat Administrasi", ikon: "mail-open", warna_pastel: "amber", folder_drive: "04_Surat_Administrasi", urutan: 4 },
-      { id: "cat_rapor", nama: "Nilai Rapor & Leger", ikon: "award", warna_pastel: "sky", folder_drive: "05_Nilai_Rapor_Leger", urutan: 5 },
+      { id: "cat_rapor", nama: "Nilai Sumatif & SAS", ikon: "clipboard-list", warna_pastel: "sky", folder_drive: "05_Nilai_Sumatif_SAS", urutan: 5 },
       { id: "cat_perangkat", nama: "Perangkat Pembelajaran", ikon: "book-open", warna_pastel: "violet", folder_drive: "06_Perangkat_Pembelajaran", urutan: 6 },
       { id: "cat_jurnal", nama: "Jurnal & Presensi", ikon: "calendar-check", warna_pastel: "emerald", folder_drive: "07_Jurnal_Presensi", urutan: 7 },
       { id: "cat_remedial", nama: "Remedial & Pengayaan", ikon: "sparkles", warna_pastel: "amber", folder_drive: "08_Remedial_Pengayaan", urutan: 8 },
       { id: "cat_kepegawaian", nama: "SK & Kepegawaian", ikon: "badge-check", warna_pastel: "rose", folder_drive: "09_SK_Kepegawaian", urutan: 9 },
-      { id: "cat_dokumentasi", nama: "Dokumentasi Kegiatan", ikon: "folder-kanban", warna_pastel: "sky", folder_drive: "10_Dokumentasi_Kegiatan", urutan: 10 }
+      { id: "cat_dokumentasi", nama: "Dokumentasi Kegiatan", ikon: "folder-kanban", warna_pastel: "sky", folder_drive: "10_Dokumentasi_Kegiatan", urutan: 10 },
+      { id: "cat_rapor_siswa", nama: "Rapor", ikon: "award", warna_pastel: "violet", folder_drive: "11_Rapor", urutan: 11 }
     ];
 
     const DEFAULT_CATEGORY_GUIDES = {
@@ -298,8 +299,8 @@
         items: ["Surat Tugas", "Undangan", "Notulen Rapat", "Surat Keterangan"]
       },
       cat_rapor: {
-        deskripsi: "Daftar nilai harian/sumatif, nilai SAS/SAT, dan leger nilai rapor per mapel/kelas.",
-        items: ["SUMATIF", "SAS", "Leger Kelas", "Nilai Rapor"]
+        deskripsi: "Daftar nilai harian/sumatif dan nilai SAS/ASAT per mata pelajaran atau kelas.",
+        items: ["Nilai Sumatif", "Nilai SAS / ASAS", "Nilai ASAT", "Rekap Nilai Mapel"]
       },
       cat_perangkat: {
         deskripsi: "Dokumen perencanaan mengajar (Kurikulum Merdeka / K13) untuk 1 tahun atau 1 semester.",
@@ -320,6 +321,10 @@
       cat_dokumentasi: {
         deskripsi: "Foto kegiatan belajar, laporan kegiatan sekolah/madrasah, atau ekstrakurikuler.",
         items: ["Laporan Kegiatan", "Foto Pembelajaran", "Dokumentasi PHBI", "Ekstrakurikuler"]
+      },
+      cat_rapor_siswa: {
+        deskripsi: "File rapor siswa (PDF / hasil cetak RDM / e-Rapor) dan leger nilai rapor kelas.",
+        items: ["Rapor Siswa", "Leger Nilai Rapor", "Rekap Kenaikan Kelas"]
       }
     };
 
@@ -633,6 +638,38 @@
       state.categories = catSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.urutan || 99) - (b.urutan || 99));
+
+      // Migrasi satu kali: ubah "Nilai Rapor & Leger" -> "Nilai Sumatif & SAS" & tambahkan kategori "Rapor"
+      if (!state.settings.cat_rapor_split_migrated) {
+        try {
+          const oldRaporCat = state.categories.find(
+            c => c.id === 'cat_rapor' || String(c.nama || '').toLowerCase() === 'nilai rapor & leger'
+          );
+          if (oldRaporCat && String(oldRaporCat.nama || '').toLowerCase() === 'nilai rapor & leger') {
+            oldRaporCat.nama = 'Nilai Sumatif & SAS';
+            oldRaporCat.ikon = 'clipboard-list';
+            oldRaporCat.folder_drive = '05_Nilai_Sumatif_SAS';
+            await updateDoc(doc(state.db, 'categories', oldRaporCat.id), {
+              nama: 'Nilai Sumatif & SAS',
+              ikon: 'clipboard-list',
+              folder_drive: '05_Nilai_Sumatif_SAS'
+            });
+          }
+          const hasRaporCat = state.categories.some(
+            c => c.id === 'cat_rapor_siswa' || String(c.nama || '').toLowerCase() === 'rapor'
+          );
+          if (!hasRaporCat) {
+            const raporObj = { id: 'cat_rapor_siswa', nama: 'Rapor', ikon: 'award', warna_pastel: 'violet', folder_drive: '11_Rapor', urutan: 11 };
+            await setDoc(doc(state.db, 'categories', raporObj.id), raporObj);
+            state.categories.push(raporObj);
+            state.categories.sort((a, b) => (a.urutan || 99) - (b.urutan || 99));
+          }
+          state.settings.cat_rapor_split_migrated = true;
+          await setDoc(doc(state.db, 'settings', 'app_config'), { cat_rapor_split_migrated: true }, { merge: true });
+        } catch (err) {
+          console.warn('Migrasi kategori rapor gagal:', err);
+        }
+      }
 
       state.teachers = guruSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
