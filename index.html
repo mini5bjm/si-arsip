@@ -1531,6 +1531,7 @@
               rootFolderId: state.settings.drive_root_folder_id || '',
               tahunPelajaran: tahun,
               categoryFolder: catObj.folder_drive || catObj.nama,
+              teacherName: state.session?.nama || 'Umum',
               fileName,
               mimeType,
               base64Data
@@ -1661,12 +1662,14 @@
       ? DriveApp.getFolderById(data.rootFolderId)
       : DriveApp.getRootFolder();
 
-    var yearFolder = getOrCreateSubFolder(rootFolder, data.tahunPelajaran || 'Arsip');
+    var tahunFolderName = 'TA_' + String(data.tahunPelajaran || 'Arsip').replace(/[\\/\\\\]/g, '-');
+    var yearFolder = getOrCreateSubFolder(rootFolder, tahunFolderName);
     var catFolder = getOrCreateSubFolder(yearFolder, data.categoryFolder || 'Lainnya');
+    var teacherFolder = getOrCreateSubFolder(catFolder, data.teacherName || 'Umum');
 
     var bytes = Utilities.base64Decode(data.base64Data);
     var blob = Utilities.newBlob(bytes, data.mimeType || 'application/octet-stream', data.fileName || 'dokumen');
-    var uploaded = catFolder.createFile(blob);
+    var uploaded = teacherFolder.createFile(blob);
     uploaded.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
 
     return jsonResponse({
