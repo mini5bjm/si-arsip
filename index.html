@@ -229,7 +229,31 @@
       semester_aktif: "Ganjil",
       target_arsip_guru: 10,
       drive_bridge_url: "",
-      drive_root_folder_id: ""
+      drive_root_folder_id: "",
+      daftar_mapel: [
+        "Al Qur'an Hadis",
+        "Akidah Akhlak",
+        "Fikih",
+        "SKI",
+        "Bahasa Arab",
+        "Pend. Pancasila",
+        "Bahasa Indonesia",
+        "Matematika",
+        "IPAS",
+        "PJOK",
+        "SBDP",
+        "Bahasa Inggris",
+        "Baca Tulis Al Qur'an"
+      ],
+      daftar_kelas: [
+        "Kelas 1",
+        "Kelas 2",
+        "Kelas 3",
+        "Kelas 4",
+        "Kelas 5",
+        "Kelas 6",
+        "Semua Kelas"
+      ]
     };
 
     const DEFAULT_CATEGORIES = [
@@ -1369,13 +1393,19 @@
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran / Bidang</label>
-                <input id="up-mapel" type="text" placeholder="Contoh: Matematika / Administrasi" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran / Bidang *</label>
+                <select id="up-mapel" required class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
+                  <option value="">-- Pilih Mata Pelajaran --</option>
+                  ${(Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
+                </select>
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kelas / Fase</label>
-                <input id="up-kelas" type="text" placeholder="Contoh: Kelas 5 / Semua Kelas" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kelas / Fase *</label>
+                <select id="up-kelas" required class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
+                  <option value="">-- Pilih Kelas / Fase --</option>
+                  ${(Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')}
+                </select>
               </div>
 
               <div>
@@ -2491,6 +2521,62 @@ function jsonResponse(obj) {
               </div>
             </div>
           </div>
+
+          <!-- Manajemen Mata Pelajaran (Dropdown Upload Guru) -->
+          <div class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
+            <h2 class="text-lg font-extrabold text-slate-900 mb-1">Mata Pelajaran (Mapel)</h2>
+            <p class="text-xs text-slate-500 mb-4">Daftar pilihan dropdown Mata Pelajaran pada form Upload Arsip guru.</p>
+
+            <form id="add-mapel-form" class="flex gap-2 mb-5">
+              <input id="new-mapel-name" type="text" required placeholder="Contoh: Bahasa Daerah / Tahfidz..." class="flex-1 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              <button type="submit" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">Tambah</button>
+            </form>
+
+            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+              ${(Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).length
+                ? (Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).map((m, idx) => `
+                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <i data-lucide="book-open" class="w-4 h-4 text-emerald-600 shrink-0"></i>
+                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(m)}</span>
+                    </div>
+                    <button data-delete-mapel="${idx}" type="button" class="btn-delete-mapel p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                `).join('')
+                : `<div class="text-xs text-slate-400 text-center py-6">Belum ada mata pelajaran. Tambahkan di atas.</div>`
+              }
+            </div>
+          </div>
+
+          <!-- Manajemen Kelas / Fase (Dropdown Upload Guru) -->
+          <div class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
+            <h2 class="text-lg font-extrabold text-slate-900 mb-1">Daftar Kelas / Fase</h2>
+            <p class="text-xs text-slate-500 mb-4">Daftar pilihan dropdown Kelas pada form Upload Arsip guru.</p>
+
+            <form id="add-kelas-form" class="flex gap-2 mb-5">
+              <input id="new-kelas-name" type="text" required placeholder="Contoh: Kelas 1A / Kelas VI..." class="flex-1 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              <button type="submit" class="px-4 py-2.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0">Tambah</button>
+            </form>
+
+            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+              ${(Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).length
+                ? (Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).map((k, idx) => `
+                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <i data-lucide="graduation-cap" class="w-4 h-4 text-sky-600 shrink-0"></i>
+                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(k)}</span>
+                    </div>
+                    <button data-delete-kelas="${idx}" type="button" class="btn-delete-kelas p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                `).join('')
+                : `<div class="text-xs text-slate-400 text-center py-6">Belum ada daftar kelas. Tambahkan di atas.</div>`
+              }
+            </div>
+          </div>
         </div>
       `;
     }
@@ -2813,6 +2899,114 @@ function jsonResponse(obj) {
                 renderApp();
               } catch (err) {
                 showToast('Gagal menghapus kategori: ' + err.message, 'error');
+              }
+            }
+          });
+        });
+      });
+
+      // Tambah & Hapus Mata Pelajaran (Admin)
+      document.getElementById('add-mapel-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nama = document.getElementById('new-mapel-name')?.value.trim();
+        if (!nama) return;
+        const current = Array.isArray(state.settings.daftar_mapel) ? [...state.settings.daftar_mapel] : [...DEFAULT_SETTINGS.daftar_mapel];
+        if (current.some(m => m.toLowerCase() === nama.toLowerCase())) {
+          showToast('Mata pelajaran tersebut sudah ada di daftar.', 'warning');
+          return;
+        }
+        current.push(nama);
+        try {
+          if (!IS_PREVIEW && state.db) {
+            await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_mapel: current, updated_at: serverTimestamp() }, { merge: true });
+            await loadAllData();
+          } else {
+            state.settings.daftar_mapel = current;
+          }
+          showToast('Mata pelajaran baru ditambahkan!', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal menambah mata pelajaran: ' + err.message, 'error');
+        }
+      });
+
+      document.querySelectorAll('.btn-delete-mapel').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-delete-mapel'));
+          const current = Array.isArray(state.settings.daftar_mapel) ? [...state.settings.daftar_mapel] : [...DEFAULT_SETTINGS.daftar_mapel];
+          const targetName = current[idx];
+          if (targetName === undefined) return;
+          openConfirmModal({
+            title: 'Hapus Mata Pelajaran?',
+            message: `"${targetName}" akan dihapus dari dropdown pilihan upload guru.`,
+            confirmText: 'Hapus',
+            onConfirm: async () => {
+              const updated = current.filter((_, i) => i !== idx);
+              try {
+                if (!IS_PREVIEW && state.db) {
+                  await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_mapel: updated, updated_at: serverTimestamp() }, { merge: true });
+                  await loadAllData();
+                } else {
+                  state.settings.daftar_mapel = updated;
+                }
+                showToast('Mata pelajaran dihapus.', 'success');
+                renderApp();
+              } catch (err) {
+                showToast('Gagal menghapus mata pelajaran: ' + err.message, 'error');
+              }
+            }
+          });
+        });
+      });
+
+      // Tambah & Hapus Kelas (Admin)
+      document.getElementById('add-kelas-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nama = document.getElementById('new-kelas-name')?.value.trim();
+        if (!nama) return;
+        const current = Array.isArray(state.settings.daftar_kelas) ? [...state.settings.daftar_kelas] : [...DEFAULT_SETTINGS.daftar_kelas];
+        if (current.some(k => k.toLowerCase() === nama.toLowerCase())) {
+          showToast('Kelas tersebut sudah ada di daftar.', 'warning');
+          return;
+        }
+        current.push(nama);
+        try {
+          if (!IS_PREVIEW && state.db) {
+            await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_kelas: current, updated_at: serverTimestamp() }, { merge: true });
+            await loadAllData();
+          } else {
+            state.settings.daftar_kelas = current;
+          }
+          showToast('Kelas baru ditambahkan!', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal menambah kelas: ' + err.message, 'error');
+        }
+      });
+
+      document.querySelectorAll('.btn-delete-kelas').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-delete-kelas'));
+          const current = Array.isArray(state.settings.daftar_kelas) ? [...state.settings.daftar_kelas] : [...DEFAULT_SETTINGS.daftar_kelas];
+          const targetName = current[idx];
+          if (targetName === undefined) return;
+          openConfirmModal({
+            title: 'Hapus Kelas?',
+            message: `"${targetName}" akan dihapus dari dropdown pilihan upload guru.`,
+            confirmText: 'Hapus',
+            onConfirm: async () => {
+              const updated = current.filter((_, i) => i !== idx);
+              try {
+                if (!IS_PREVIEW && state.db) {
+                  await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_kelas: updated, updated_at: serverTimestamp() }, { merge: true });
+                  await loadAllData();
+                } else {
+                  state.settings.daftar_kelas = updated;
+                }
+                showToast('Kelas dihapus.', 'success');
+                renderApp();
+              } catch (err) {
+                showToast('Gagal menghapus kelas: ' + err.message, 'error');
               }
             }
           });
