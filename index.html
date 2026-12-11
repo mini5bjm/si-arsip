@@ -98,7 +98,7 @@
       background: linear-gradient(160deg, #98A0FF 0%, #7B82F5 55%, #656CEE 100%);
     }
 
-    /* Animasi Halus */
+    /* Animasi Halus & Micro-Interactions */
     @keyframes fadeSlideUp {
       from {
         opacity: 0;
@@ -112,7 +112,142 @@
     }
 
     .animate-fade-up {
-      animation: fadeSlideUp 0.28s ease-out forwards;
+      animation: fadeSlideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes modalPop {
+      0% {
+        opacity: 0;
+        transform: scale(0.92) translateY(12px);
+      }
+
+      70% {
+        opacity: 1;
+        transform: scale(1.015) translateY(-1px);
+      }
+
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .animate-modal-pop {
+      animation: modalPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes toastSlideIn {
+      0% {
+        opacity: 0;
+        transform: translateX(24px) scale(0.95);
+      }
+
+      100% {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+      }
+    }
+
+    .animate-toast-in {
+      animation: toastSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    @keyframes actionPopIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.78) translateY(14px);
+      }
+
+      65% {
+        opacity: 1;
+        transform: scale(1.04) translateY(-2px);
+      }
+
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    @keyframes actionPopOut {
+      0% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+
+      100% {
+        opacity: 0;
+        transform: scale(0.9) translateY(-10px);
+      }
+    }
+
+    .animate-action-in {
+      animation: actionPopIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .animate-action-out {
+      animation: actionPopOut 0.28s ease-in forwards;
+    }
+
+    @keyframes checkDraw {
+      0% {
+        stroke-dashoffset: 60;
+      }
+
+      100% {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    .animate-check-draw {
+      stroke-dasharray: 60;
+      stroke-dashoffset: 60;
+      animation: checkDraw 0.45s cubic-bezier(0.65, 0, 0.35, 1) 0.14s forwards;
+    }
+
+    @keyframes ringPulse {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.7;
+      }
+
+      100% {
+        transform: scale(1.55);
+        opacity: 0;
+      }
+    }
+
+    .animate-ring-pulse {
+      animation: ringPulse 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+    }
+
+    @keyframes sparklePop {
+      0% {
+        opacity: 0;
+        transform: scale(0) translate(0, 0);
+      }
+
+      45% {
+        opacity: 1;
+        transform: scale(1.1) translate(var(--sx, 0px), var(--sy, 0px));
+      }
+
+      100% {
+        opacity: 0;
+        transform: scale(0.4) translate(calc(var(--sx, 0px) * 1.45), calc(var(--sy, 0px) * 1.45));
+      }
+    }
+
+    .animate-sparkle {
+      animation: sparklePop 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.12s forwards;
+    }
+
+    button:not(:disabled) {
+      transition: transform 0.14s ease, background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    button:not(:disabled):active {
+      transform: scale(0.96);
     }
 
     @keyframes floatSlow {
@@ -183,6 +318,11 @@
     <!-- Container Toast Notifikasi -->
     <div id="toast-container"
       class="fixed top-5 right-5 z-[100020] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none">
+    </div>
+
+    <!-- Container Animasi Umpan Balik Aksi (Simpan, Tambah, Upload, Hapus, Login/Logout) -->
+    <div id="action-anim-container"
+      class="fixed inset-0 z-[100030] pointer-events-none flex items-center justify-center p-4">
     </div>
 
     <!-- Container Modal Umum & Konfirmasi -->
@@ -500,6 +640,233 @@
         .join('');
     }
 
+    // --- Efek Suara Sintesis Web Audio API (Login, Logout, Simpan, Tambah, Hapus) ---
+    let sharedAudioCtx = null;
+    function getAudioContext() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+        sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(() => { });
+      }
+      return sharedAudioCtx;
+    }
+
+    function playAppSound(type = 'success') {
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        const playTone = (freq, startOffset, duration, volume = 0.14, wave = 'sine') => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freq, now + startOffset);
+          gain.gain.setValueAtTime(0.0001, now + startOffset);
+          gain.gain.exponentialRampToValueAtTime(volume, now + startOffset + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + startOffset);
+          osc.stop(now + startOffset + duration + 0.02);
+        };
+
+        if (type === 'login') {
+          // Chime naik hangat (C5 - E5 - G5 - C6)
+          playTone(523.25, 0.00, 0.22, 0.13, 'sine');
+          playTone(659.25, 0.09, 0.24, 0.13, 'sine');
+          playTone(783.99, 0.18, 0.28, 0.14, 'triangle');
+          playTone(1046.5, 0.28, 0.42, 0.14, 'sine');
+        } else if (type === 'logout') {
+          // Chime turun halus (G5 - E5 - C5)
+          playTone(783.99, 0.00, 0.20, 0.12, 'sine');
+          playTone(659.25, 0.11, 0.22, 0.11, 'sine');
+          playTone(523.25, 0.23, 0.36, 0.12, 'triangle');
+        } else if (type === 'add' || type === 'upload') {
+          // Nada ceria simpan/upload/tambah (E5 - G#5 - B5)
+          playTone(659.25, 0.00, 0.16, 0.11, 'sine');
+          playTone(830.61, 0.08, 0.20, 0.11, 'sine');
+          playTone(987.77, 0.16, 0.30, 0.11, 'triangle');
+        } else if (type === 'delete') {
+          // Pop turun lembut untuk hapus
+          playTone(440.0, 0.00, 0.14, 0.10, 'triangle');
+          playTone(329.63, 0.09, 0.22, 0.10, 'sine');
+        } else if (type === 'error') {
+          // Nada rendah lembut untuk galat
+          playTone(240, 0.00, 0.14, 0.09, 'triangle');
+          playTone(195, 0.12, 0.20, 0.09, 'triangle');
+        } else {
+          // Default 'success': E5 - A5
+          playTone(659.25, 0.00, 0.16, 0.11, 'sine');
+          playTone(880.0, 0.09, 0.28, 0.12, 'sine');
+        }
+      } catch {
+        // Abaikan jika browser memblokir audio
+      }
+    }
+
+    // --- Animasi Umpan Balik Aksi (Non-Blocking Overlay) ---
+    let actionAnimTimer = null;
+    function showActionAnimation(title, subtitle = '', variant = 'success', options = {}) {
+      const container = document.getElementById('action-anim-container');
+      if (!options.silent) {
+        playAppSound(variant);
+      }
+      if (!container) return;
+
+      if (actionAnimTimer) {
+        clearTimeout(actionAnimTimer);
+        actionAnimTimer = null;
+      }
+
+      const themes = {
+        success: {
+          bg: 'from-emerald-500 to-teal-500',
+          ring: 'border-emerald-400',
+          text: 'text-emerald-700',
+          dot: 'bg-emerald-400',
+          svg: `<svg class="w-9 h-9 text-white" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path class="animate-check-draw" d="M8 18.5L15 25.5L28 11.5"/></svg>`
+        },
+        add: {
+          bg: 'from-blue-600 to-indigo-600',
+          ring: 'border-blue-400',
+          text: 'text-blue-700',
+          dot: 'bg-blue-400',
+          svg: `<svg class="w-9 h-9 text-white" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path class="animate-check-draw" d="M18 9V27M9 18H27"/></svg>`
+        },
+        upload: {
+          bg: 'from-sky-500 to-blue-600',
+          ring: 'border-sky-400',
+          text: 'text-blue-700',
+          dot: 'bg-sky-400',
+          svg: `<svg class="w-9 h-9 text-white" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path class="animate-check-draw" d="M8 19L15 26L28 11"/></svg>`
+        },
+        delete: {
+          bg: 'from-rose-500 to-pink-600',
+          ring: 'border-rose-400',
+          text: 'text-rose-700',
+          dot: 'bg-rose-400',
+          svg: `<svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`
+        },
+        login: {
+          bg: 'from-indigo-600 to-blue-600',
+          ring: 'border-indigo-400',
+          text: 'text-indigo-700',
+          dot: 'bg-indigo-400',
+          svg: `<svg class="w-9 h-9 text-white" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path class="animate-check-draw" d="M8 18.5L15 25.5L28 11.5"/></svg>`
+        },
+        logout: {
+          bg: 'from-slate-700 to-slate-900',
+          ring: 'border-slate-400',
+          text: 'text-slate-700',
+          dot: 'bg-slate-400',
+          svg: `<svg class="w-8 h-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
+        }
+      };
+
+      const t = themes[variant] || themes.success;
+      const showSparkles = ['success', 'add', 'upload', 'login'].includes(variant);
+
+      container.innerHTML = `
+        <div id="action-anim-card" class="animate-action-in bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-2xl rounded-3xl px-7 py-5 flex flex-col items-center text-center max-w-xs w-full">
+          <div class="relative w-16 h-16 flex items-center justify-center mb-3">
+            <span class="absolute inset-0 rounded-full border-4 ${t.ring} animate-ring-pulse"></span>
+            ${showSparkles ? `
+              <span class="absolute w-2 h-2 rounded-full ${t.dot} animate-sparkle" style="--sx:-32px;--sy:-22px;"></span>
+              <span class="absolute w-2 h-2 rounded-full bg-amber-400 animate-sparkle" style="--sx:34px;--sy:-20px;"></span>
+              <span class="absolute w-1.5 h-1.5 rounded-full ${t.dot} animate-sparkle" style="--sx:-28px;--sy:24px;"></span>
+              <span class="absolute w-1.5 h-1.5 rounded-full bg-amber-400 animate-sparkle" style="--sx:30px;--sy:22px;"></span>
+            ` : ''}
+            <div class="relative w-16 h-16 rounded-full bg-gradient-to-br ${t.bg} flex items-center justify-center shadow-lg">
+              ${t.svg}
+            </div>
+          </div>
+          <div class="text-sm font-extrabold text-slate-900 leading-snug">${escapeHtml(title)}</div>
+          ${subtitle ? `<div class="text-xs font-medium text-slate-500 mt-1 leading-snug line-clamp-2">${escapeHtml(subtitle)}</div>` : ''}
+        </div>
+      `;
+
+      const duration = options.duration || 1200;
+      actionAnimTimer = setTimeout(() => {
+        const card = document.getElementById('action-anim-card');
+        if (card) {
+          card.classList.remove('animate-action-in');
+          card.classList.add('animate-action-out');
+          actionAnimTimer = setTimeout(() => {
+            container.innerHTML = '';
+            actionAnimTimer = null;
+          }, 280);
+        } else {
+          container.innerHTML = '';
+          actionAnimTimer = null;
+        }
+      }, duration);
+    }
+
+    // --- Persistensi Menu Aktif Saat Halaman Di-Refresh ---
+    const NAV_STATE_KEY = 'si_arsip_nav_state';
+
+    function saveNavState() {
+      if (!state.session) return;
+      try {
+        const payload = {
+          role: state.session.role,
+          userId: state.session.id,
+          activePage: state.activePage,
+          myArchivesViewMode: state.myArchivesViewMode,
+          activeFolderKey: state.activeFolderKey,
+          adminExploreViewMode: state.adminExploreViewMode,
+          adminFolderCatId: state.adminFolderCatId,
+          adminFolderTeacherKey: state.adminFolderTeacherKey,
+          preselectedUploadCategory: state.preselectedUploadCategory
+        };
+        localStorage.setItem(NAV_STATE_KEY, JSON.stringify(payload));
+      } catch { }
+    }
+
+    function clearNavState() {
+      try { localStorage.removeItem(NAV_STATE_KEY); } catch { }
+    }
+
+    function restoreNavState() {
+      if (!state.session) return;
+      try {
+        const raw = localStorage.getItem(NAV_STATE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || saved.role !== state.session.role || saved.userId !== state.session.id) return;
+
+        const allowedPages = state.session.role === 'admin'
+          ? ['dashboard', 'explore', 'teachers', 'settings']
+          : ['dashboard', 'upload', 'my-archives', 'guide', 'profile'];
+
+        if (allowedPages.includes(saved.activePage)) {
+          state.activePage = saved.activePage;
+        }
+        if (saved.myArchivesViewMode === 'folder' || saved.myArchivesViewMode === 'list') {
+          state.myArchivesViewMode = saved.myArchivesViewMode;
+        }
+        if (saved.activeFolderKey !== undefined) {
+          state.activeFolderKey = saved.activeFolderKey;
+        }
+        if (saved.adminExploreViewMode === 'folder' || saved.adminExploreViewMode === 'list') {
+          state.adminExploreViewMode = saved.adminExploreViewMode;
+        }
+        if (saved.adminFolderCatId !== undefined) {
+          state.adminFolderCatId = saved.adminFolderCatId;
+        }
+        if (saved.adminFolderTeacherKey !== undefined) {
+          state.adminFolderTeacherKey = saved.adminFolderTeacherKey;
+        }
+        if (typeof saved.preselectedUploadCategory === 'string') {
+          state.preselectedUploadCategory = saved.preselectedUploadCategory;
+        }
+      } catch { }
+    }
+
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
       if (!container) return;
@@ -516,13 +883,13 @@
         info: 'info'
       };
       const toast = document.createElement('div');
-      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold animate-fade-up ${styles[type] || styles.info}`;
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold animate-toast-in ${styles[type] || styles.info}`;
       toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span class="leading-snug">${escapeHtml(message)}</span>`;
       container.appendChild(toast);
       if (window.lucide) lucide.createIcons({ root: toast });
       setTimeout(() => {
         toast.style.opacity = '0';
-        toast.style.transform = 'translateY(-6px)';
+        toast.style.transform = 'translateX(16px)';
         toast.style.transition = 'all 0.25s ease';
         setTimeout(() => toast.remove(), 260);
       }, 3600);
@@ -531,7 +898,7 @@
     function openModal(htmlContent, maxWidthClass = 'max-w-lg') {
       const modal = document.getElementById('modal-container');
       if (!modal) return;
-      modal.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto p-6 animate-fade-up relative">${htmlContent}</div>`;
+      modal.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} max-h-[90vh] overflow-y-auto p-6 animate-modal-pop relative">${htmlContent}</div>`;
       modal.classList.remove('hidden');
       if (window.lucide) lucide.createIcons({ root: modal });
     }
@@ -779,6 +1146,7 @@
         const mount = document.getElementById('app-mount');
         if (loader) loader.classList.add('hidden');
         if (mount) mount.classList.remove('hidden');
+        restoreNavState();
         renderApp();
         startAutoDriveSyncListeners();
         if (state.firebaseError) {
@@ -823,10 +1191,12 @@
       }
 
       if (!found) {
+        playAppSound('error');
         showToast('Username/NIP atau Kata Sandi guru tidak cocok.', 'error');
         return;
       }
       if (found.status === 'nonaktif') {
+        playAppSound('error');
         showToast('Akun guru Anda sedang dinonaktifkan oleh Admin.', 'error');
         return;
       }
@@ -840,7 +1210,10 @@
       };
 
       localStorage.setItem(IS_PREVIEW ? 'si_arsip_preview_session' : 'si_arsip_guru_session', JSON.stringify(state.session));
+      clearNavState();
       state.activePage = 'dashboard';
+      state.activeFolderKey = null;
+      showActionAnimation('Selamat Datang!', state.session.nama, 'login', { duration: 1350 });
       showToast(`Selamat datang, ${state.session.nama}!`, 'success');
       if (!IS_PREVIEW && state.db) {
         try { await loadAllData(); } catch { }
@@ -868,7 +1241,11 @@
             email: cred.user.email
           };
           localStorage.removeItem('si_arsip_guru_session');
+          clearNavState();
           state.activePage = 'dashboard';
+          state.adminFolderCatId = null;
+          state.adminFolderTeacherKey = null;
+          showActionAnimation('Berhasil Masuk!', 'Administrator Sekolah', 'login', { duration: 1350 });
           showToast('Berhasil masuk sebagai Admin!', 'success');
           try { await loadAllData(); } catch { }
           renderApp();
@@ -877,6 +1254,7 @@
           let msg = 'Email atau Kata Sandi Admin salah.';
           if (err.code === 'auth/user-not-found') msg = 'Akun Admin belum terdaftar di Firebase Authentication.';
           if (err.code === 'auth/invalid-credential') msg = 'Email atau Kata Sandi Admin tidak valid.';
+          playAppSound('error');
           showToast(msg, 'error');
         }
       } else {
@@ -889,10 +1267,15 @@
             email: cleanEmail
           };
           localStorage.setItem('si_arsip_preview_session', JSON.stringify(state.session));
+          clearNavState();
           state.activePage = 'dashboard';
+          state.adminFolderCatId = null;
+          state.adminFolderTeacherKey = null;
+          showActionAnimation('Berhasil Masuk!', 'Administrator Sekolah (Preview)', 'login', { duration: 1350 });
           showToast('Berhasil masuk sebagai Admin (Mode Preview)!', 'success');
           renderApp();
         } else {
+          playAppSound('error');
           showToast('Mode Preview Admin: admin@sekolah.sch.id / admin123', 'error');
         }
       }
@@ -910,8 +1293,11 @@
         impersonatedByAdmin: adminSession
       };
       sessionStorage.setItem('si_arsip_impersonated_guru', JSON.stringify(guruSession));
+      clearNavState();
       state.session = guruSession;
       state.activePage = 'dashboard';
+      state.activeFolderKey = null;
+      showActionAnimation('Beralih ke Akun Guru', teacher.nama_lengkap, 'login', { duration: 1200 });
       showToast(`Berhasil beralih ke akun guru: ${teacher.nama_lengkap}`, 'success');
       renderApp();
     }
@@ -920,8 +1306,12 @@
       const adminSession = state.session?.impersonatedByAdmin;
       if (!adminSession) return;
       sessionStorage.removeItem('si_arsip_impersonated_guru');
+      clearNavState();
       state.session = adminSession;
       state.activePage = 'teachers';
+      state.adminFolderCatId = null;
+      state.adminFolderTeacherKey = null;
+      showActionAnimation('Kembali ke Admin', 'Administrator Sekolah', 'login', { duration: 1100 });
       showToast('Kembali ke akun Administrator Sekolah.', 'info');
       renderApp();
     }
@@ -931,10 +1321,15 @@
         try { await signOut(state.auth); } catch { }
       }
       sessionStorage.removeItem('si_arsip_impersonated_guru');
+      clearNavState();
       localStorage.removeItem('si_arsip_guru_session');
       localStorage.removeItem('si_arsip_preview_session');
       state.session = null;
       state.activePage = 'dashboard';
+      state.activeFolderKey = null;
+      state.adminFolderCatId = null;
+      state.adminFolderTeacherKey = null;
+      showActionAnimation('Berhasil Keluar', 'Sampai jumpa kembali di SI-ARSIP', 'logout', { duration: 1250 });
       showToast('Anda telah keluar dari SI-ARSIP.', 'info');
       renderApp();
     }
@@ -1076,14 +1471,6 @@
                   <i data-lucide="arrow-right" class="w-4 h-4"></i>
                 </button>
               </form>
-
-              <!-- Info Akun Demo Bawaan -->
-              <div class="mt-7 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500 leading-relaxed">
-                ${isGuru
-          ? `<span class="font-bold text-slate-700">Info Login Guru:</span> Akun bawaan otomatis <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">guru1</code> sandi <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">123456</code> (atau akun yang dibuat oleh Admin).`
-          : `<span class="font-bold text-slate-700">Info Login Admin:</span> Gunakan email & kata sandi Admin yang terdaftar di menu <b>Authentication → Users</b> Firebase Console Anda.`
-        }
-              </div>
             </div>
           </div>
         </div>
@@ -1794,6 +2181,11 @@
         if (failedNames.length === 0) {
           state.selectedFiles = [];
           state.preselectedUploadCategory = '';
+          showActionAnimation(
+            total > 1 ? `${succeededUids.size} Arsip Diunggah!` : 'Arsip Tersimpan!',
+            'Dokumen berhasil disimpan ke SI-ARSIP & Google Drive',
+            'upload'
+          );
           showToast(
             total > 1 ? `Berhasil mengunggah ${succeededUids.size} file arsip sekaligus!` : 'Arsip berhasil disimpan!',
             'success'
@@ -3225,6 +3617,11 @@ function jsonResponse(obj) {
             }
           }
           closeModal();
+          showActionAnimation(
+            existing ? 'Data Guru Diperbarui!' : 'Guru Ditambahkan!',
+            payload.nama_lengkap,
+            existing ? 'success' : 'add'
+          );
           showToast('Data guru berhasil disimpan.', 'success');
           renderApp();
         } catch (err) {
@@ -3681,6 +4078,7 @@ function jsonResponse(obj) {
           if (skipped) summaryParts.push(`${skipped} dilewati`);
           if (failed.length) summaryParts.push(`${failed.length} gagal`);
 
+          showActionAnimation('Impor Excel Selesai!', summaryParts.join(', '), 'add');
           showToast(`Impor data guru selesai: ${summaryParts.join(', ')}.`, failed.length ? 'warning' : 'success');
           renderApp();
         } catch (err) {
@@ -3799,6 +4197,8 @@ function jsonResponse(obj) {
         bindLoginEvents();
         return;
       }
+
+      saveNavState();
 
       let pageHtml = '';
       switch (state.activePage) {
@@ -4063,6 +4463,7 @@ function jsonResponse(obj) {
           } else {
             guruRecord.password = newPass;
           }
+          showActionAnimation('Sandi Diperbarui!', 'Kata sandi baru Anda berhasil disimpan', 'success');
           showToast('Kata sandi berhasil diperbarui!', 'success');
           renderApp();
         } catch (err) {
@@ -4319,6 +4720,11 @@ function jsonResponse(obj) {
                 } else {
                   state.archives = state.archives.filter(a => a.id !== id);
                 }
+                showActionAnimation(
+                  'Arsip Dihapus',
+                  willDeleteDrive ? 'Terhapus dari SI-ARSIP & Google Drive' : 'Berhasil dihapus dari SI-ARSIP',
+                  'delete'
+                );
                 showToast(
                   willDeleteDrive ? 'Arsip & file di Google Drive berhasil dihapus.' : 'Arsip berhasil dihapus.',
                   'success'
@@ -4367,6 +4773,7 @@ function jsonResponse(obj) {
                 } else {
                   state.teachers = state.teachers.filter(t => t.id !== id);
                 }
+                showActionAnimation('Akun Guru Dihapus', 'Data akun guru berhasil dihapus', 'delete');
                 showToast('Akun guru dihapus.', 'success');
                 renderApp();
               } catch (err) {
@@ -4396,6 +4803,7 @@ function jsonResponse(obj) {
           } else {
             state.settings = { ...state.settings, ...newSettings };
           }
+          showActionAnimation('Pengaturan Disimpan!', 'Konfigurasi sekolah & Google Drive diperbarui', 'success');
           showToast('Pengaturan berhasil disimpan!', 'success');
           renderApp();
         } catch (err) {
@@ -4423,6 +4831,7 @@ function jsonResponse(obj) {
           } else {
             state.categories.push({ id: 'cat_' + Date.now(), ...payload });
           }
+          showActionAnimation('Kategori Ditambahkan!', nama, 'add');
           showToast('Kategori baru ditambahkan!', 'success');
           renderApp();
         } catch (err) {
@@ -4477,6 +4886,7 @@ function jsonResponse(obj) {
                 cat.daftar_dokumen = daftar_dokumen;
               }
               closeModal();
+              showActionAnimation('Petunjuk Disimpan!', cat.nama, 'success');
               showToast('Petunjuk kategori berhasil disimpan!', 'success');
               renderApp();
             } catch (err) {
@@ -4501,6 +4911,7 @@ function jsonResponse(obj) {
                 } else {
                   state.categories = state.categories.filter(c => c.id !== id);
                 }
+                showActionAnimation('Kategori Dihapus', 'Kategori berhasil dihapus', 'delete');
                 showToast('Kategori dihapus.', 'success');
                 renderApp();
               } catch (err) {
