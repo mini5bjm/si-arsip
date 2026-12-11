@@ -1145,7 +1145,7 @@
     // =========================================================================
     function getVisibleArchives() {
       if (state.session?.role === 'admin') return state.archives;
-      return state.archives.filter(a => a.visibilitas !== 'privat' || a.uploader_id === state.session?.id);
+      return state.archives.filter(a => a.uploader_id === state.session?.id);
     }
 
     function renderDashboardPage() {
@@ -1487,14 +1487,6 @@
               </div>
 
               <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Visibilitas Dokumen</label>
-                <select id="up-visibilitas" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
-                  <option value="publik">Publik Sekolah (Bisa dilihat guru lain)</option>
-                  <option value="privat">Privat (Hanya saya & Admin)</option>
-                </select>
-              </div>
-
-              <div>
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahun Pelajaran</label>
                 <input id="up-tahun" type="text" value="${escapeHtml(state.settings.tahun_pelajaran_aktif)}" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
               </div>
@@ -1636,7 +1628,7 @@
       const jenisSoal = document.getElementById('up-jenis')?.value || '';
       const mapel = document.getElementById('up-mapel')?.value.trim() || '-';
       const kelas = document.getElementById('up-kelas')?.value.trim() || '-';
-      const visibilitas = document.getElementById('up-visibilitas')?.value || 'publik';
+      const visibilitas = 'privat';
       const tahun = document.getElementById('up-tahun')?.value.trim() || state.settings.tahun_pelajaran_aktif;
       const semester = document.getElementById('up-semester')?.value || state.settings.semester_aktif;
       const deskripsi = document.getElementById('up-deskripsi')?.value.trim() || '';
@@ -1936,9 +1928,6 @@ function jsonResponse(obj) {
               <div class="flex items-start justify-between gap-2">
                 <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
                   ${escapeHtml(a.kategori_nama)}
-                </span>
-                <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${a.visibilitas === 'privat' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
-                  ${a.visibilitas === 'privat' ? 'Privat' : 'Publik'}
                 </span>
               </div>
               <h3 class="text-sm font-extrabold text-slate-900 mt-3 leading-snug">${escapeHtml(a.judul)}</h3>
@@ -2292,9 +2281,6 @@ function jsonResponse(obj) {
                       <div>
                         <div class="flex items-start justify-between gap-2 mb-3">
                           <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">${escapeHtml(a.kategori_nama)}</span>
-                          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${a.visibilitas === 'privat' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
-                            ${a.visibilitas === 'privat' ? 'Privat' : 'Publik'}
-                          </span>
                         </div>
                         <h3 class="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">${escapeHtml(a.judul)}</h3>
                         <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
