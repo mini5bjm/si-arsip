@@ -2151,8 +2151,10 @@
         }
 
         const driveFiles = Array.isArray(result.files) ? result.files : [];
+        const activeDriveIds = new Set(driveFiles.map(f => String(f.fileId || '')).filter(Boolean));
         const newFiles = driveFiles.filter(f => f.fileId && !existingIds.has(String(f.fileId)));
 
+        // 1. Tambahkan file baru dari Google Drive yang belum ada di SI-ARSIP
         let added = 0;
         for (const f of newFiles) {
           const payload = parseDriveFileMetadata(f);
@@ -2167,15 +2169,33 @@
           added++;
         }
 
-        if (added > 0 && !IS_PREVIEW && state.db) {
+        // 2. Hapus arsip di SI-ARSIP yang file-nya sudah dihapus / dipindah ke sampah di Google Drive
+        const removedArchives = state.archives.filter(a => {
+          const fid = extractDriveFileId(a);
+          return fid && !activeDriveIds.has(String(fid));
+        });
+        let removed = 0;
+        for (const arc of removedArchives) {
+          if (!IS_PREVIEW && state.db) {
+            await deleteDoc(doc(state.db, 'archives', arc.id));
+          } else {
+            state.archives = state.archives.filter(a => a.id !== arc.id);
+          }
+          removed++;
+        }
+
+        if ((added > 0 || removed > 0) && !IS_PREVIEW && state.db) {
           await loadAllData();
         }
 
-        const alreadyCount = driveFiles.length - newFiles.length;
-        if (added > 0) {
-          showToast(`Sinkronisasi selesai: ${added} file baru dari Drive masuk ke SI-ARSIP (${alreadyCount} sudah ada).`, 'success');
+        const parts = [];
+        if (added > 0) parts.push(`${added} file baru ditambahkan`);
+        if (removed > 0) parts.push(`${removed} data yang dihapus di Drive ikut dibersihkan`);
+
+        if (parts.length > 0) {
+          showToast(`Sinkronisasi selesai: ${parts.join(', ')}.`, 'success');
         } else {
-          showToast(`Google Drive sudah sinkron (${driveFiles.length} file terbaca, tidak ada file baru).`, 'info');
+          showToast(`Google Drive sudah sinkron (${driveFiles.length} file aktif, tidak ada perubahan).`, 'info');
         }
       } catch (err) {
         console.error(err);
