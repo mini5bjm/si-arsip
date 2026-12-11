@@ -423,7 +423,7 @@
       db: null,
       session: null, // { role: 'admin'|'guru', id, nama, jabatan, username/email }
       loginTab: 'guru', // 'guru' | 'admin'
-      activePage: 'dashboard', // dashboard | upload | explore | checklist | folders | my-archives | teachers | settings
+      activePage: 'dashboard', // dashboard | upload | explore | checklist | my-archives | profile | teachers | settings
       settings: { ...DEFAULT_SETTINGS },
       categories: [],
       teachers: [],
@@ -432,11 +432,14 @@
       filterCategory: 'all',
       filterYear: 'all',
       filterUploader: 'all',
+      myArchivesViewMode: 'folder', // 'folder' | 'list'
       activeFolderKey: null,
       preselectedUploadCategory: '',
-      selectedFiles: [], // [{ uid, file, mapel, kelas }]
+      selectedFiles: [], // [{ uid, file }]
       uploadProgress: 0,
       isUploading: false,
+      uploadCancelled: false,
+      uploadAbortController: null,
       isSyncingDrive: false,
       lastAutoSyncAt: 0,
       autoSyncInitialized: false
@@ -1099,9 +1102,9 @@
       return [
         { id: 'dashboard', label: 'Beranda', shortLabel: 'Beranda', icon: 'home' },
         { id: 'upload', label: 'Upload Arsip', shortLabel: 'Upload', icon: 'cloud-upload' },
-        { id: 'checklist', label: 'Checklist Arsip', shortLabel: 'Checklist', icon: 'clipboard-check' },
-        { id: 'folders', label: 'Arsip Per Folder', shortLabel: 'Folder', icon: 'folder-tree' },
-        { id: 'my-archives', label: 'Arsip Saya', shortLabel: 'Arsip', icon: 'file-text' }
+        { id: 'my-archives', label: 'Arsip Saya', shortLabel: 'Arsip', icon: 'folder-open' },
+        { id: 'checklist', label: 'Rekap & Cetak', shortLabel: 'Rekap', icon: 'clipboard-check' },
+        { id: 'profile', label: 'Akun & Sandi', shortLabel: 'Akun', icon: 'user-cog' }
       ];
     }
 
@@ -1280,7 +1283,7 @@
                     <i data-lucide="arrow-right" class="w-4 h-4"></i>
                   </button>
                   <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'checklist'}" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
-                    <span>${state.session?.role === 'admin' ? 'Jelajah Repositori' : 'Checklist Kelengkapan'}</span>
+                    <span>${state.session?.role === 'admin' ? 'Jelajah Repositori' : 'Rekap & Cetak'}</span>
                   </button>
                 </div>
               </div>
@@ -1309,7 +1312,7 @@
             <div>
               <div class="flex items-center justify-between mb-3.5">
                 <h2 class="text-base font-extrabold text-slate-900">Kategori Arsip</h2>
-                <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'folders'}" class="nav-btn text-xs font-bold text-blue-600 hover:underline">Lihat Semua</button>
+                <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'my-archives'}" class="nav-btn text-xs font-bold text-blue-600 hover:underline">Lihat Semua</button>
               </div>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
                 ${topCategories.map(cat => {
@@ -1543,18 +1546,22 @@
             </div>
 
             <!-- Progress Bar Upload -->
-            <div id="upload-progress-wrap" class="hidden space-y-1.5">
-              <div class="flex justify-between text-xs font-bold text-blue-600">
-                <span id="upload-progress-label">Mengunggah ke Google Drive...</span>
-                <span id="upload-progress-pct">0%</span>
+            <div id="upload-progress-wrap" class="hidden space-y-2 p-4 rounded-2xl bg-blue-50/70 border border-blue-100">
+              <div class="flex items-center justify-between gap-2 text-xs font-bold text-blue-700">
+                <span id="upload-progress-label" class="truncate">Mengunggah ke Google Drive...</span>
+                <span id="upload-progress-pct" class="shrink-0">0%</span>
               </div>
               <div class="w-full h-2.5 bg-blue-100 rounded-full overflow-hidden">
                 <div id="upload-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
               </div>
             </div>
 
-            <div class="flex justify-end pt-2">
-              <button type="submit" id="btn-submit-upload" class="px-7 py-3.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition flex items-center gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <button type="button" id="btn-cancel-upload" class="hidden px-5 py-3.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 hover:border-rose-600 text-xs font-bold transition flex items-center gap-2">
+                <i data-lucide="x-circle" class="w-4 h-4"></i>
+                <span>Batal Upload</span>
+              </button>
+              <button type="submit" id="btn-submit-upload" class="px-7 py-3.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-bold shadow-glass transition flex items-center gap-2">
                 <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                 <span id="btn-submit-upload-label">${fileCount > 1 ? `Simpan & Upload ${fileCount} File` : 'Simpan & Upload Arsip'}</span>
               </button>
@@ -1578,6 +1585,18 @@
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
+    }
+
+    function cancelActiveUpload() {
+      if (!state.isUploading) return;
+      state.uploadCancelled = true;
+      if (state.uploadAbortController) {
+        try { state.uploadAbortController.abort(); } catch { }
+      }
+      const labelEl = document.getElementById('upload-progress-label');
+      const cancelBtn = document.getElementById('btn-cancel-upload');
+      if (labelEl) labelEl.textContent = 'Membatalkan proses upload...';
+      if (cancelBtn) cancelBtn.disabled = true;
     }
 
     async function handleUploadSubmit(e) {
@@ -1629,13 +1648,21 @@
       }
 
       state.isUploading = true;
+      state.uploadCancelled = false;
+      state.uploadAbortController = new AbortController();
+
       const btn = document.getElementById('btn-submit-upload');
+      const cancelBtn = document.getElementById('btn-cancel-upload');
       const wrap = document.getElementById('upload-progress-wrap');
       const bar = document.getElementById('upload-progress-bar');
       const pctEl = document.getElementById('upload-progress-pct');
       const labelEl = document.getElementById('upload-progress-label');
 
       if (btn) btn.disabled = true;
+      if (cancelBtn) {
+        cancelBtn.disabled = false;
+        cancelBtn.classList.remove('hidden');
+      }
       if (wrap) wrap.classList.remove('hidden');
 
       const succeededUids = new Set();
@@ -1644,6 +1671,7 @@
 
       try {
         for (let i = 0; i < total; i++) {
+          if (state.uploadCancelled) break;
           const job = uploadJobs[i];
           const stepStartPct = Math.round((i / total) * 100);
           const stepMidPct = Math.round(((i + 0.55) / total) * 100);
@@ -1664,8 +1692,10 @@
 
             if (bridgeUrl && job.file) {
               const base64Data = await fileToBase64(job.file);
+              if (state.uploadCancelled) break;
               const resp = await fetch(bridgeUrl, {
                 method: 'POST',
+                signal: state.uploadAbortController.signal,
                 body: JSON.stringify({
                   action: 'upload',
                   rootFolderId: state.settings.drive_root_folder_id || '',
@@ -1685,6 +1715,7 @@
               driveFileId = result.fileId;
             }
 
+            if (state.uploadCancelled) break;
             if (bar) bar.style.width = `${stepMidPct}%`;
             if (pctEl) pctEl.textContent = `${stepMidPct}%`;
             if (labelEl && total === 1) labelEl.textContent = 'Menyimpan metadata ke Firebase Firestore...';
@@ -1718,6 +1749,10 @@
 
             succeededUids.add(job.uid);
           } catch (itemErr) {
+            if (itemErr?.name === 'AbortError' || state.uploadCancelled) {
+              state.uploadCancelled = true;
+              break;
+            }
             console.error(`Gagal upload ${job.fileName}:`, itemErr);
             failedNames.push(`${job.file ? job.file.name : job.judul} (${itemErr.message})`);
           }
@@ -1725,6 +1760,19 @@
 
         if (succeededUids.size > 0 && !IS_PREVIEW && state.db) {
           await loadAllData();
+        }
+
+        if (state.uploadCancelled) {
+          const remainingCount = total - succeededUids.size;
+          state.selectedFiles = state.selectedFiles.filter(it => !succeededUids.has(it.uid));
+          showToast(
+            succeededUids.size > 0
+              ? `Upload dibatalkan (${succeededUids.size} file sudah terunggah, ${remainingCount} dibatalkan).`
+              : 'Upload berhasil dibatalkan.',
+            'warning'
+          );
+          renderApp();
+          return;
         }
 
         if (bar) bar.style.width = '100%';
@@ -1749,11 +1797,23 @@
           renderApp();
         }
       } catch (err) {
-        console.error(err);
-        showToast(err.message || 'Terjadi kesalahan saat mengunggah arsip.', 'error');
+        if (err?.name === 'AbortError' || state.uploadCancelled) {
+          showToast('Upload berhasil dibatalkan.', 'warning');
+          renderApp();
+        } else {
+          console.error(err);
+          showToast(err.message || 'Terjadi kesalahan saat mengunggah arsip.', 'error');
+        }
       } finally {
         state.isUploading = false;
+        state.uploadCancelled = false;
+        state.uploadAbortController = null;
         if (btn) btn.disabled = false;
+        if (cancelBtn) {
+          cancelBtn.disabled = false;
+          cancelBtn.classList.add('hidden');
+        }
+        if (wrap) wrap.classList.add('hidden');
       }
     }
 
@@ -2279,6 +2339,109 @@ function jsonResponse(obj) {
         groupedByTeacher.push(...Array.from(grpMap.values()).sort((a, b) => String(a.nama).localeCompare(String(b.nama))));
       }
 
+      // Untuk menu Arsip Saya (Guru) dalam mode tampilan Folder
+      if (onlyMine && state.myArchivesViewMode === 'folder') {
+        const folderMap = new Map();
+        state.categories.forEach(c => {
+          folderMap.set(c.id, {
+            key: c.id,
+            label: c.nama,
+            icon: c.ikon || 'folder',
+            color: c.warna_pastel || 'sky',
+            docs: []
+          });
+        });
+        baseList.forEach(a => {
+          const key = a.kategori_id || 'lainnya';
+          if (!folderMap.has(key)) {
+            folderMap.set(key, { key, label: a.kategori_nama || 'Lainnya', icon: 'folder', color: 'sky', docs: [] });
+          }
+          folderMap.get(key).docs.push(a);
+        });
+        const folders = Array.from(folderMap.values());
+        const activeFolder = state.activeFolderKey ? folderMap.get(state.activeFolderKey) : null;
+
+        return `
+          <div class="space-y-6 animate-fade-up">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Arsip Saya</h1>
+                <p class="text-xs text-slate-500 mt-1">Total <b>${baseList.length} dokumen</b> tersusun rapi per folder kategori seperti di Google Drive.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-soft text-xs font-bold">
+                  <button data-archive-view="folder" type="button" class="btn-archive-view-mode inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1D74F5] text-white transition">
+                    <i data-lucide="folder" class="w-3.5 h-3.5"></i> Folder
+                  </button>
+                  <button data-archive-view="list" type="button" class="btn-archive-view-mode inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-slate-500 hover:text-slate-900 transition">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Daftar & Cari
+                  </button>
+                </div>
+                <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+                </button>
+              </div>
+            </div>
+
+            ${activeFolder ? `
+              <div class="space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft border border-slate-100">
+                  <div class="flex items-center gap-2 text-xs font-bold">
+                    <button id="btn-folder-back" type="button" class="inline-flex items-center gap-1 text-blue-600 hover:underline">
+                      <i data-lucide="arrow-left" class="w-4 h-4"></i> Semua Folder
+                    </button>
+                    <span class="text-slate-300">/</span>
+                    <span class="text-slate-900">${escapeHtml(activeFolder.label)}</span>
+                    <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px]">${activeFolder.docs.length} file</span>
+                  </div>
+                  <button data-upload-cat="${escapeHtml(activeFolder.key)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-bold transition">
+                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Upload ke Folder Ini
+                  </button>
+                </div>
+
+                ${activeFolder.docs.length === 0 ? `
+                  <div class="bg-white rounded-3xl p-12 text-center shadow-soft border border-slate-100">
+                    <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                      <i data-lucide="folder-open" class="w-7 h-7"></i>
+                    </div>
+                    <div class="text-sm font-bold text-slate-700">Folder ini masih kosong</div>
+                    <p class="text-xs text-slate-400 mt-1">Belum ada dokumen yang Anda unggah ke folder <b>${escapeHtml(activeFolder.label)}</b>.</p>
+                  </div>
+                ` : `
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${activeFolder.docs.map(renderArchiveCard).join('')}
+                  </div>
+                `}
+              </div>
+            ` : `
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                ${folders.map(f => {
+                  const style = PASTEL_STYLES[f.color] || PASTEL_STYLES.sky;
+                  const totalSize = f.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
+                  return `
+                    <button data-open-folder="${escapeHtml(f.key)}" type="button" class="btn-open-folder text-left p-5 rounded-3xl border ${style.card} transition-all duration-200 hover:-translate-y-0.5 shadow-soft flex flex-col justify-between gap-4">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="w-11 h-11 rounded-2xl ${style.iconBg} flex items-center justify-center shadow-sm">
+                          <i data-lucide="${escapeHtml(f.icon)}" class="w-5 h-5"></i>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full bg-white/80 text-slate-700 text-[10px] font-extrabold">${f.docs.length} file</span>
+                      </div>
+                      <div>
+                        <div class="text-sm font-extrabold text-slate-900 line-clamp-2 leading-snug">${escapeHtml(f.label)}</div>
+                        <div class="flex items-center justify-between mt-1.5 text-[11px] font-medium text-slate-500">
+                          <span>${f.docs.length ? formatBytes(totalSize) : 'Kosong'}</span>
+                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      }
+
       return `
         <div class="space-y-6 animate-fade-up">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2289,9 +2452,21 @@ function jsonResponse(obj) {
           : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
         }</p>
             </div>
-            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${onlyMine ? `
+                <div class="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-soft text-xs font-bold">
+                  <button data-archive-view="folder" type="button" class="btn-archive-view-mode inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-slate-500 hover:text-slate-900 transition">
+                    <i data-lucide="folder" class="w-3.5 h-3.5"></i> Folder
+                  </button>
+                  <button data-archive-view="list" type="button" class="btn-archive-view-mode inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#1D74F5] text-white transition">
+                    <i data-lucide="list" class="w-3.5 h-3.5"></i> Daftar & Cari
+                  </button>
+                </div>
+              ` : ''}
+              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+              </button>
+            </div>
           </div>
 
           <!-- Bar Pencarian & Filter -->
@@ -2363,8 +2538,83 @@ function jsonResponse(obj) {
     }
 
     // =========================================================================
-    // 12B. HALAMAN KHUSUS GURU: CHECKLIST KELENGKAPAN ARSIP
+    // 12B. HALAMAN KHUSUS GURU: REKAP KELENGKAPAN & CETAK BUKTI (LEMBAR KONTROL)
     // =========================================================================
+    function printChecklistReport() {
+      const activeYear = state.settings.tahun_pelajaran_aktif;
+      const activeSem = state.settings.semester_aktif;
+      const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
+      const periodArchives = myArchives.filter(a =>
+        String(a.tahun_pelajaran || '') === String(activeYear) &&
+        String(a.semester || '') === String(activeSem)
+      );
+
+      const rowsHtml = state.categories.map((cat, idx) => {
+        const docs = periodArchives.filter(a => a.kategori_id === cat.id);
+        const guide = getCategoryGuide(cat);
+        return `
+          <tr>
+            <td style="text-align:center;">${idx + 1}</td>
+            <td>
+              <strong>${escapeHtml(cat.nama)}</strong>
+              ${guide.items.length ? `<div style="font-size:10px;color:#555;margin-top:2px;">Dokumen: ${escapeHtml(guide.items.join(', '))}</div>` : ''}
+            </td>
+            <td style="text-align:center;">${docs.length} file</td>
+            <td style="text-align:center;font-weight:bold;color:${docs.length ? '#047857' : '#b45309'};">${docs.length ? '✓ Sudah Diunggah' : 'Belum'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const doneCount = state.categories.filter(c => periodArchives.some(a => a.kategori_id === c.id)).length;
+      const todayStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+
+      const win = window.open('', '_blank', 'width=900,height=700');
+      if (!win) {
+        showToast('Pop-up diblokir browser. Izinkan pop-up untuk mencetak laporan.', 'warning');
+        return;
+      }
+      win.document.write(`<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><title>Bukti Kelengkapan Arsip - ${escapeHtml(state.session?.nama)}</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 28px; color: #111; font-size: 12px; }
+  h1 { font-size: 16px; margin: 0; text-align: center; text-transform: uppercase; }
+  h2 { font-size: 13px; margin: 4px 0 14px; text-align: center; font-weight: normal; color: #444; }
+  .meta { width: 100%; margin-bottom: 14px; border-collapse: collapse; }
+  .meta td { padding: 3px 6px; border: none; }
+  table.rekap { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  table.rekap th, table.rekap td { border: 1px solid #333; padding: 7px 9px; vertical-align: top; }
+  table.rekap th { background: #f1f5f9; text-align: left; font-size: 11px; }
+  .ttd { width: 100%; margin-top: 36px; border-collapse: collapse; }
+  .ttd td { width: 50%; text-align: center; vertical-align: top; border: none; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+  <h1>Bukti Kelengkapan Arsip Digital Guru</h1>
+  <h2>${escapeHtml(state.settings.nama_sekolah)}</h2>
+  <hr style="border:1px solid #111;margin-bottom:14px;" />
+  <table class="meta">
+    <tr><td style="width:150px;">Nama Guru</td><td>: <b>${escapeHtml(state.session?.nama)}</b></td></tr>
+    <tr><td>Username / NIP</td><td>: ${escapeHtml(state.session?.username || '-')}</td></tr>
+    <tr><td>Jabatan</td><td>: ${escapeHtml(state.session?.jabatan || 'Guru')}</td></tr>
+    <tr><td>Tahun Pelajaran</td><td>: ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</td></tr>
+    <tr><td>Progres Kelengkapan</td><td>: <b>${doneCount} dari ${state.categories.length} kategori</b> (${periodArchives.length} file)</td></tr>
+  </table>
+  <table class="rekap">
+    <thead><tr><th style="width:36px;text-align:center;">No</th><th>Kategori & Daftar Dokumen</th><th style="width:85px;text-align:center;">Jumlah</th><th style="width:130px;text-align:center;">Status</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <table class="ttd">
+    <tr>
+      <td>Mengetahui,<br/>Kepala Sekolah / Madrasah<br/><br/><br/><br/>( ........................................ )</td>
+      <td>${todayStr}<br/>Guru yang Bersangkutan,<br/><br/><br/><br/><b>${escapeHtml(state.session?.nama)}</b></td>
+    </tr>
+  </table>
+  <div class="no-print" style="margin-top:20px;text-align:center;">
+    <button onclick="window.print()" style="padding:10px 22px;background:#1D74F5;color:#fff;border:none;border-radius:999px;font-weight:bold;cursor:pointer;">Cetak / Simpan PDF</button>
+  </div>
+</body></html>`);
+      win.document.close();
+    }
+
     function renderChecklistPage() {
       const activeYear = state.settings.tahun_pelajaran_aktif;
       const activeSem = state.settings.semester_aktif;
@@ -2376,252 +2626,198 @@ function jsonResponse(obj) {
 
       const items = state.categories.map(cat => {
         const docsInPeriod = periodArchives.filter(a => a.kategori_id === cat.id);
-        const docsAllTime = myArchives.filter(a => a.kategori_id === cat.id);
         return {
           cat,
           docs: docsInPeriod,
-          allCount: docsAllTime.length,
           completed: docsInPeriod.length > 0
         };
       });
 
       const totalCats = items.length;
       const doneCats = items.filter(i => i.completed).length;
+      const missingCats = totalCats - doneCats;
       const pct = totalCats ? Math.round((doneCats / totalCats) * 100) : 0;
 
       return `
         <div class="space-y-6 animate-fade-up">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Checklist Kelengkapan Arsip</h1>
-              <p class="text-xs text-slate-500 mt-1">Pantau kategori dokumen yang sudah dan belum Anda unggah pada <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
+              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Rekap & Cetak Kelengkapan</h1>
+              <p class="text-xs text-slate-500 mt-1">Lembar kontrol kelengkapan administrasi Anda untuk <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
             </div>
-            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+            <button id="btn-print-checklist" type="button" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-soft transition">
+              <i data-lucide="printer" class="w-4 h-4"></i> Cetak Bukti Kelengkapan
             </button>
           </div>
 
-          <!-- Ringkasan Progres Kelengkapan -->
-          <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-soft border border-slate-100">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="flex items-center gap-4">
-                <div class="w-14 h-14 rounded-2xl ${pct === 100 ? 'bg-emerald-50 text-emerald-600' : 'bg-blue-50 text-blue-600'} flex items-center justify-center shrink-0">
-                  <i data-lucide="${pct === 100 ? 'award' : 'clipboard-check'}" class="w-7 h-7"></i>
-                </div>
-                <div>
-                  <div class="text-sm font-extrabold text-slate-900">${doneCats} dari ${totalCats} Kategori Sudah Lengkap</div>
-                  <div class="text-xs text-slate-500 mt-0.5">Total <b>${periodArchives.length} dokumen</b> diunggah pada semester aktif (${myArchives.length} total keseluruhan).</div>
-                </div>
+          <!-- 3 Kartu Statistik Ringkas -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex items-center gap-4">
+              <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <i data-lucide="pie-chart" class="w-6 h-6"></i>
               </div>
-              <div class="text-left sm:text-right">
-                <div class="text-2xl font-extrabold ${pct === 100 ? 'text-emerald-600' : 'text-[#1D74F5]'}">${pct}%</div>
-                <div class="text-[11px] font-semibold text-slate-400">Progres Semester Ini</div>
+              <div>
+                <div class="text-2xl font-extrabold text-slate-900 leading-none">${pct}%</div>
+                <div class="text-xs text-slate-500 mt-1">Progres Kelengkapan</div>
               </div>
             </div>
-            <div class="w-full h-3 bg-slate-100 rounded-full mt-4 overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-500 ${pct === 100 ? 'bg-emerald-500' : 'bg-[#1D74F5]'}" style="width: ${pct}%"></div>
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-emerald-100 flex items-center gap-4">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-2xl font-extrabold text-emerald-700 leading-none">${doneCats} <span class="text-xs font-bold text-slate-400">/ ${totalCats}</span></div>
+                <div class="text-xs text-slate-500 mt-1">Kategori Sudah Terisi</div>
+              </div>
+            </div>
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-amber-100 flex items-center gap-4">
+              <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <i data-lucide="alert-circle" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-2xl font-extrabold text-amber-600 leading-none">${missingCats}</div>
+                <div class="text-xs text-slate-500 mt-1">Kategori Belum Diunggah</div>
+              </div>
             </div>
           </div>
 
-          <!-- Daftar Checklist Kategori -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${items.map(({ cat, docs, completed }) => {
-        const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
-        const guide = getCategoryGuide(cat);
-        return `
-                <div class="bg-white rounded-3xl p-5 shadow-soft border ${completed ? 'border-emerald-200/80' : 'border-slate-100'} flex flex-col justify-between gap-4">
-                  <div>
-                    <div class="flex items-start justify-between gap-3">
-                      <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-2xl ${style.iconBg} flex items-center justify-center shrink-0 shadow-sm">
-                          <i data-lucide="${escapeHtml(cat.ikon || 'folder')}" class="w-4 h-4"></i>
-                        </div>
-                        <div class="min-w-0">
-                          <h3 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(cat.nama)}</h3>
-                          <div class="text-[11px] text-slate-400 mt-0.5">${docs.length} file di semester ini</div>
-                        </div>
-                      </div>
-                      <span class="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
-                        <i data-lucide="${completed ? 'check-circle-2' : 'clock'}" class="w-3 h-3"></i>
-                        ${completed ? 'Sudah Diunggah' : 'Belum Diunggah'}
-                      </span>
-                    </div>
-
-                    ${guide.items.length ? `
-                      <div class="mt-3 p-3 rounded-2xl bg-slate-50/90 border border-slate-100">
-                        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Dokumen yang diunggah:</div>
-                        <div class="flex flex-wrap gap-1.5">
-                          ${guide.items.map(it => {
-                            const hasMatch = docs.some(d => String(d.judul || d.nama_file || '').toLowerCase().includes(String(it).toLowerCase()));
-                            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${hasMatch ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-slate-600 border border-slate-200/80'}">${hasMatch ? '✓ ' : ''}${escapeHtml(it)}</span>`;
-                          }).join('')}
-                        </div>
-                      </div>
-                    ` : ''}
-
-                    ${docs.length ? `
-                      <div class="mt-3.5 space-y-1.5">
-                        ${docs.slice(0, 3).map(d => `
-                          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 text-xs">
-                            <div class="min-w-0">
-                              <div class="font-bold text-slate-800 truncate">${escapeHtml(d.judul)}</div>
-                              <div class="text-[10px] text-slate-400">${formatDate(d.created_at || d.created_at_ms)} • ${formatBytes(d.ukuran_file)}</div>
+          <!-- Tabel Lembar Kontrol Kelengkapan -->
+          <div class="bg-white rounded-3xl shadow-soft border border-slate-100 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                    <th class="py-3.5 px-4 w-12 text-center">No</th>
+                    <th class="py-3.5 px-4">Kategori & Panduan Dokumen</th>
+                    <th class="py-3.5 px-4 text-center">Jumlah File</th>
+                    <th class="py-3.5 px-4 text-center">Status</th>
+                    <th class="py-3.5 px-4 text-right">Tindakan</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  ${items.map(({ cat, docs, completed }, idx) => {
+                    const guide = getCategoryGuide(cat);
+                    return `
+                      <tr class="hover:bg-slate-50/70 transition">
+                        <td class="py-4 px-4 text-center font-bold text-slate-400">${idx + 1}</td>
+                        <td class="py-4 px-4">
+                          <div class="font-extrabold text-slate-900">${escapeHtml(cat.nama)}</div>
+                          ${guide.items.length ? `
+                            <div class="flex flex-wrap gap-1 mt-1.5">
+                              ${guide.items.map(it => {
+                                const hasMatch = docs.some(d => String(d.judul || d.nama_file || '').toLowerCase().includes(String(it).toLowerCase()));
+                                return `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${hasMatch ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${hasMatch ? '✓ ' : ''}${escapeHtml(it)}</span>`;
+                              }).join('')}
                             </div>
-                            <a href="${escapeHtml(d.drive_url)}" target="_blank" rel="noopener" class="shrink-0 px-2.5 py-1 rounded-full bg-white hover:bg-blue-600 text-blue-600 hover:text-white border border-slate-200 text-[10px] font-bold transition">
-                              Drive
-                            </a>
-                          </div>
-                        `).join('')}
-                        ${docs.length > 3 ? `<div class="text-[11px] text-slate-400 pl-1">+ ${docs.length - 3} dokumen lainnya</div>` : ''}
-                      </div>
-                    ` : `
-                      <p class="mt-3 text-xs text-slate-400">Belum ada dokumen pada kategori ini untuk semester ${escapeHtml(activeSem)} ${escapeHtml(activeYear)}.</p>
-                    `}
-                  </div>
-
-                  <div class="pt-3 border-t border-slate-100 flex items-center justify-end">
-                    <button data-upload-cat="${escapeHtml(cat.id)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1.5 px-4 py-2 rounded-full ${completed ? 'bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white' : 'bg-[#1D74F5] hover:bg-blue-700 text-white shadow-sm'} text-xs font-bold transition">
-                      <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${completed ? 'Tambah Lagi' : 'Upload Sekarang'}
-                    </button>
-                  </div>
-                </div>
-              `;
-      }).join('')}
+                          ` : ''}
+                        </td>
+                        <td class="py-4 px-4 text-center font-bold text-slate-700 whitespace-nowrap">${docs.length} file</td>
+                        <td class="py-4 px-4 text-center whitespace-nowrap">
+                          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${completed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">
+                            <i data-lucide="${completed ? 'check-circle-2' : 'clock'}" class="w-3 h-3"></i>
+                            ${completed ? 'Lengkap' : 'Belum Ada'}
+                          </span>
+                        </td>
+                        <td class="py-4 px-4 text-right whitespace-nowrap">
+                          <button data-upload-cat="${escapeHtml(cat.id)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full ${completed ? 'bg-slate-100 hover:bg-blue-600 text-slate-700 hover:text-white' : 'bg-[#1D74F5] hover:bg-blue-700 text-white'} text-[11px] font-bold transition">
+                            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> ${completed ? 'Tambah' : 'Upload'}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       `;
     }
 
     // =========================================================================
-    // 12C. HALAMAN KHUSUS GURU: ARSIP PER FOLDER (BERDASARKAN KATEGORI)
+    // 12C. HALAMAN KHUSUS GURU: AKUN & GANTI KATA SANDI
     // =========================================================================
-    function renderFoldersPage() {
+    function renderProfilePage() {
       const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
-
-      const folderMap = new Map();
-      state.categories.forEach(c => {
-        folderMap.set(c.id, {
-          key: c.id,
-          label: c.nama,
-          icon: c.ikon || 'folder',
-          color: c.warna_pastel || 'sky',
-          docs: []
-        });
-      });
-      myArchives.forEach(a => {
-        const key = a.kategori_id || 'lainnya';
-        if (!folderMap.has(key)) {
-          folderMap.set(key, { key, label: a.kategori_nama || 'Lainnya', icon: 'folder', color: 'sky', docs: [] });
-        }
-        folderMap.get(key).docs.push(a);
-      });
-
-      const folders = Array.from(folderMap.values());
-      const activeFolder = state.activeFolderKey ? folderMap.get(state.activeFolderKey) : null;
+      const totalBytes = myArchives.reduce((sum, a) => sum + (Number(a.ukuran_file) || 0), 0);
+      const filledCategories = new Set(myArchives.map(a => a.kategori_id)).size;
 
       return `
-        <div class="space-y-6 animate-fade-up">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Arsip Per Folder</h1>
-              <p class="text-xs text-slate-500 mt-1">Dokumen Anda tersusun per folder kategori sesuai struktur Google Drive.</p>
-            </div>
-            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-            </button>
+        <div class="max-w-4xl mx-auto space-y-6 animate-fade-up">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Akun & Keamanan</h1>
+            <p class="text-xs text-slate-500 mt-1">Lihat informasi akun guru Anda dan perbarui kata sandi untuk login SI-ARSIP.</p>
           </div>
 
-          ${activeFolder ? `
-            <!-- Breadcrumb & Isi Folder -->
-            <div class="space-y-4">
-              <div class="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl px-4 py-3 shadow-soft border border-slate-100">
-                <div class="flex items-center gap-2 text-xs font-bold">
-                  <button id="btn-folder-back" type="button" class="inline-flex items-center gap-1 text-blue-600 hover:underline">
-                    <i data-lucide="arrow-left" class="w-4 h-4"></i> Semua Folder
-                  </button>
-                  <span class="text-slate-300">/</span>
-                  <span class="text-slate-900">${escapeHtml(activeFolder.label)}</span>
-                  <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px]">${activeFolder.docs.length} file</span>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Kartu Profil Guru -->
+            <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-soft border border-slate-100 space-y-5">
+              <div class="flex items-center gap-4">
+                <div class="w-16 h-16 rounded-3xl bg-indigo-100 text-indigo-700 font-extrabold text-xl flex items-center justify-center shrink-0">
+                  ${getInitials(state.session?.nama)}
                 </div>
-                <button data-upload-cat="${escapeHtml(activeFolder.key)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-bold transition">
-                  <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Upload ke Folder Ini
-                </button>
+                <div class="min-w-0">
+                  <div class="text-base font-extrabold text-slate-900 truncate">${escapeHtml(state.session?.nama)}</div>
+                  <div class="text-xs text-slate-500 truncate">${escapeHtml(state.session?.jabatan || 'Guru')}</div>
+                  <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">Akun Aktif</span>
+                </div>
               </div>
 
-              ${activeFolder.docs.length === 0 ? `
-                <div class="bg-white rounded-3xl p-12 text-center shadow-soft border border-slate-100">
-                  <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="folder-open" class="w-7 h-7"></i>
-                  </div>
-                  <div class="text-sm font-bold text-slate-700">Folder ini masih kosong</div>
-                  <p class="text-xs text-slate-400 mt-1">Belum ada dokumen yang Anda unggah ke folder <b>${escapeHtml(activeFolder.label)}</b>.</p>
+              <div class="space-y-2.5 pt-4 border-t border-slate-100 text-xs">
+                <div class="flex items-center justify-between py-1">
+                  <span class="text-slate-400 font-medium">Username / NIP</span>
+                  <span class="font-mono font-bold text-indigo-600">${escapeHtml(state.session?.username || '-')}</span>
                 </div>
-              ` : `
-                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  ${activeFolder.docs.map(a => `
-                    <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 hover:shadow-glass transition flex flex-col justify-between gap-4">
-                      <div>
-                        <div class="flex items-start justify-between gap-2 mb-3">
-                          <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-bold">${escapeHtml(a.kategori_nama)}</span>
-                        </div>
-                        <h3 class="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">${escapeHtml(a.judul)}</h3>
-                        <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
-                        <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
-                          <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
-                        </div>
-                      </div>
-                      <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                        <div class="text-[10px] text-slate-400">${formatDate(a.created_at || a.created_at_ms)} • ${formatBytes(a.ukuran_file)}</div>
-                        <div class="flex items-center gap-1.5 shrink-0">
-                          <a href="${escapeHtml(a.drive_url)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-[11px] font-bold transition flex items-center gap-1.5">
-                            <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Drive
-                          </a>
-                          <button data-delete-archive="${escapeHtml(a.id)}" class="btn-delete-archive p-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition" title="Hapus Arsip">
-                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  `).join('')}
+                <div class="flex items-center justify-between py-1">
+                  <span class="text-slate-400 font-medium">Sekolah / Madrasah</span>
+                  <span class="font-bold text-slate-800 text-right">${escapeHtml(state.settings.nama_sekolah)}</span>
                 </div>
-              `}
+                <div class="flex items-center justify-between py-1">
+                  <span class="text-slate-400 font-medium">Total Dokumen</span>
+                  <span class="font-bold text-slate-800">${myArchives.length} file (${filledCategories} kategori)</span>
+                </div>
+                <div class="flex items-center justify-between py-1">
+                  <span class="text-slate-400 font-medium">Total Penyimpanan</span>
+                  <span class="font-bold text-slate-800">${formatBytes(totalBytes)}</span>
+                </div>
+              </div>
             </div>
-          ` : `
-            <!-- Grid Folder -->
-            ${folders.length === 0 ? `
-              <div class="bg-white rounded-3xl p-12 text-center shadow-soft border border-slate-100">
-                <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-                  <i data-lucide="folder-open" class="w-7 h-7"></i>
+
+            <!-- Form Ganti Kata Sandi -->
+            <div class="lg:col-span-7 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
+              <div class="flex items-center gap-3 mb-5">
+                <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <i data-lucide="key-round" class="w-5 h-5"></i>
                 </div>
-                <div class="text-sm font-bold text-slate-700">Belum ada folder arsip</div>
-                <p class="text-xs text-slate-400 mt-1">Unggah dokumen pertama Anda agar folder otomatis terbentuk.</p>
+                <div>
+                  <h2 class="text-base font-extrabold text-slate-900">Ubah Kata Sandi</h2>
+                  <p class="text-xs text-slate-500">Ganti kata sandi login Portal Guru Anda kapan saja.</p>
+                </div>
               </div>
-            ` : `
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                ${folders.map(f => {
-        const style = PASTEL_STYLES[f.color] || PASTEL_STYLES.sky;
-        const totalSize = f.docs.reduce((sum, d) => sum + (Number(d.ukuran_file) || 0), 0);
-        return `
-                    <button data-open-folder="${escapeHtml(f.key)}" type="button" class="btn-open-folder text-left p-5 rounded-3xl border ${style.card} transition-all duration-200 hover:-translate-y-0.5 shadow-soft flex flex-col justify-between gap-4">
-                      <div class="flex items-center justify-between gap-2">
-                        <div class="w-11 h-11 rounded-2xl ${style.iconBg} flex items-center justify-center shadow-sm">
-                          <i data-lucide="${escapeHtml(f.icon)}" class="w-5 h-5"></i>
-                        </div>
-                        <span class="px-2.5 py-1 rounded-full bg-white/80 text-slate-700 text-[10px] font-extrabold">${f.docs.length} file</span>
-                      </div>
-                      <div>
-                        <div class="text-sm font-extrabold text-slate-900 line-clamp-2 leading-snug">${escapeHtml(f.label)}</div>
-                        <div class="flex items-center justify-between mt-1.5 text-[11px] font-medium text-slate-500">
-                          <span>${f.docs.length ? formatBytes(totalSize) : 'Kosong'}</span>
-                          <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
-                        </div>
-                      </div>
-                    </button>
-                  `;
-      }).join('')}
-              </div>
-            `}
-          `}
+
+              <form id="guru-change-password-form" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Lama *</label>
+                  <input id="cp-old" type="password" required placeholder="Masukkan kata sandi saat ini" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Kata Sandi Baru *</label>
+                    <input id="cp-new" type="password" required minlength="4" placeholder="Minimal 4 karakter" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Ulangi Sandi Baru *</label>
+                    <input id="cp-confirm" type="password" required minlength="4" placeholder="Ketik ulang sandi baru" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                  </div>
+                </div>
+                <div class="flex justify-end pt-2">
+                  <button type="submit" class="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                    <i data-lucide="shield-check" class="w-4 h-4"></i> Simpan Kata Sandi Baru
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -3351,7 +3547,7 @@ function jsonResponse(obj) {
         case 'upload': pageHtml = renderUploadPage(); break;
         case 'explore': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
         case 'checklist': pageHtml = renderChecklistPage(); break;
-        case 'folders': pageHtml = renderFoldersPage(); break;
+        case 'profile': pageHtml = state.session.role === 'guru' ? renderProfilePage() : renderDashboardPage(); break;
         case 'my-archives': pageHtml = state.session.role === 'admin' ? renderArchiveListPage(false) : renderArchiveListPage(true); break;
         case 'teachers': pageHtml = state.session.role === 'admin' ? renderTeachersPage() : renderDashboardPage(); break;
         case 'settings': pageHtml = state.session.role === 'admin' ? renderSettingsPage() : renderDashboardPage(); break;
@@ -3437,7 +3633,7 @@ function jsonResponse(obj) {
           if (target) {
             state.activePage = target;
             renderApp();
-            if (['dashboard', 'explore', 'my-archives', 'folders', 'checklist'].includes(target)) {
+            if (['dashboard', 'explore', 'my-archives', 'checklist'].includes(target)) {
               triggerAutoDriveSync(15000);
             }
           }
@@ -3453,7 +3649,12 @@ function jsonResponse(obj) {
       quickSearch?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           state.searchQuery = quickSearch.value;
-          state.activePage = state.session?.role === 'admin' ? 'explore' : 'my-archives';
+          if (state.session?.role === 'admin') {
+            state.activePage = 'explore';
+          } else {
+            state.myArchivesViewMode = 'list';
+            state.activePage = 'my-archives';
+          }
           renderApp();
         }
       });
@@ -3466,11 +3667,58 @@ function jsonResponse(obj) {
             state.filterCategory = catId;
             state.activePage = 'explore';
           } else {
+            state.myArchivesViewMode = 'folder';
             state.activeFolderKey = catId !== 'all' ? catId : null;
-            state.activePage = 'folders';
+            state.activePage = 'my-archives';
           }
           renderApp();
         });
+      });
+
+      // Toggle Folder / Daftar pada Arsip Saya, Cetak Rekap, & Ganti Sandi (Guru)
+      document.querySelectorAll('.btn-archive-view-mode').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.myArchivesViewMode = btn.getAttribute('data-archive-view') || 'folder';
+          state.activeFolderKey = null;
+          renderApp();
+        });
+      });
+      document.getElementById('btn-print-checklist')?.addEventListener('click', printChecklistReport);
+      document.getElementById('guru-change-password-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const oldPass = document.getElementById('cp-old')?.value.trim() || '';
+        const newPass = document.getElementById('cp-new')?.value.trim() || '';
+        const confirmPass = document.getElementById('cp-confirm')?.value.trim() || '';
+        if (!oldPass || !newPass) return;
+        if (newPass.length < 4) {
+          showToast('Kata sandi baru minimal 4 karakter.', 'warning');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showToast('Konfirmasi kata sandi baru tidak cocok.', 'error');
+          return;
+        }
+        const guruRecord = state.teachers.find(t => t.id === state.session?.id);
+        if (!guruRecord) {
+          showToast('Data akun guru tidak ditemukan.', 'error');
+          return;
+        }
+        if (String(guruRecord.password) !== oldPass) {
+          showToast('Kata sandi lama tidak sesuai.', 'error');
+          return;
+        }
+        try {
+          if (!IS_PREVIEW && state.db) {
+            await updateDoc(doc(state.db, 'users_guru', guruRecord.id), { password: newPass });
+            await loadAllData();
+          } else {
+            guruRecord.password = newPass;
+          }
+          showToast('Kata sandi berhasil diperbarui!', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal mengubah kata sandi: ' + err.message, 'error');
+        }
       });
 
       // Checklist Kelengkapan & Arsip Per Folder (Guru)
@@ -3671,6 +3919,7 @@ function jsonResponse(obj) {
       });
 
       refreshUploadQueueUI();
+      document.getElementById('btn-cancel-upload')?.addEventListener('click', cancelActiveUpload);
       document.getElementById('upload-archive-form')?.addEventListener('submit', handleUploadSubmit);
 
       // Filter Jelajah Arsip & Arsip Saya
