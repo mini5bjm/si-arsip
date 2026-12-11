@@ -379,7 +379,8 @@
       preselectedUploadCategory: '',
       selectedFile: null,
       uploadProgress: 0,
-      isUploading: false
+      isUploading: false,
+      isSyncingDrive: false
     };
 
     const PASTEL_STYLES = {
@@ -1221,6 +1222,12 @@
                   <button data-nav="${state.session?.role === 'admin' ? 'explore' : 'checklist'}" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
                     <span>${state.session?.role === 'admin' ? 'Jelajah Repositori' : 'Checklist Kelengkapan'}</span>
                   </button>
+                  ${state.session?.role === 'admin' ? `
+                    <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center gap-2 px-5 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition">
+                      <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
+                      <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
+                    </button>
+                  ` : ''}
                 </div>
               </div>
             </div>
@@ -1793,11 +1800,287 @@
       return result;
     }
 
+    function romanToInt(str) {
+      const map = { I: 1, V: 5, X: 10, L: 50, C: 100 };
+      const s = String(str || '').toUpperCase();
+      let total = 0;
+      for (let i = 0; i < s.length; i++) {
+        const cur = map[s[i]] || 0;
+        const next = map[s[i + 1]] || 0;
+        if (!cur) return null;
+        total += cur < next ? -cur : cur;
+      }
+      return total || null;
+    }
+
+    function escapeRegex(str) {
+      return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    function parseDriveFileMetadata(driveFile) {
+      const fileName = String(driveFile.fileName || 'Dokumen').trim();
+      const baseName = fileName.replace(/\.[A-Za-z0-9]{1,6}$/, '').trim() || fileName;
+      const pathParts = Array.isArray(driveFile.pathParts) ? driveFile.pathParts.map(p => String(p || '').trim()).filter(Boolean) : [];
+      const normText = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      // 1. Tahun Pelajaran (dari folder TA_2026-2027 atau dari nama file)
+      let tahun = state.settings.tahun_pelajaran_aktif;
+      let yearPartIdx = -1;
+      for (let i = 0; i < pathParts.length; i++) {
+        const m = pathParts[i].match(/(\d{4})[-/](\d{4})/);
+        if (m) {
+          tahun = `${m[1]}/${m[2]}`;
+          yearPartIdx = i;
+          break;
+        }
+      }
+      if (yearPartIdx === -1) {
+        const mName = baseName.match(/(\d{4})[-/](\d{4})/);
+        if (mName) tahun = `${mName[1]}/${mName[2]}`;
+      }
+
+      // 2. Jenis Penilaian / Soal (ASAS, ASAT, ASTS, UM, dll.)
+      const jenisList = getJenisSoalList();
+      let jenisSoal = '';
+      for (const j of jenisList) {
+        if (new RegExp(`\\b${escapeRegex(j)}\\b`, 'i').test(baseName)) {
+          jenisSoal = j;
+          break;
+        }
+      }
+
+      // 3. Kategori (dari folder kategori atau awalan nama file)
+      let matchedCat = null;
+      let catPartIdx = -1;
+      for (let i = 0; i < pathParts.length; i++) {
+        if (i === yearPartIdx) continue;
+        const pNorm = normText(pathParts[i]);
+        const pStripped = normText(pathParts[i].replace(/^\d+[\s_-]*/, ''));
+        const found = state.categories.find(c => {
+          const fNorm = normText(c.folder_drive);
+          const nNorm = normText(c.nama);
+          return pNorm === fNorm || pNorm === nNorm || pStripped === nNorm || pStripped === normText(String(c.folder_drive || '').replace(/^\d+[\s_-]*/, ''));
+        });
+        if (found) {
+          matchedCat = found;
+          catPartIdx = i;
+          break;
+        }
+      }
+      if (!matchedCat) {
+        const baseUpper = baseName.toUpperCase();
+        matchedCat = state.categories.find(c => baseUpper.startsWith(String(c.nama || '').toUpperCase()));
+      }
+      if (!matchedCat && jenisSoal) {
+        matchedCat = state.categories.find(c => c.id === 'cat_bank_soal' || String(c.nama || '').toLowerCase() === 'bank soal');
+      }
+      if (!matchedCat) {
+        matchedCat = state.categories[0] || { id: 'cat_lainnya', nama: 'Lainnya' };
+      }
+
+      // 4. Guru / Uploader (cocokkan folder nama guru dengan daftar guru di SI-ARSIP)
+      let uploaderId = state.session?.id || 'admin';
+      let uploaderNama = state.session?.nama || 'Administrator Sekolah';
+      const remainingParts = pathParts.filter((_, idx) => idx !== yearPartIdx && idx !== catPartIdx);
+      let matchedTeacher = null;
+      for (const part of remainingParts) {
+        const pNorm = normText(part);
+        if (!pNorm) continue;
+        matchedTeacher = state.teachers.find(t =>
+          normText(t.nama_lengkap) === pNorm || normText(t.username) === pNorm
+        );
+        if (!matchedTeacher) {
+          const partials = state.teachers.filter(t => {
+            const tNorm = normText(t.nama_lengkap);
+            return tNorm.includes(pNorm) || pNorm.includes(tNorm);
+          });
+          if (partials.length === 1) matchedTeacher = partials[0];
+        }
+        if (matchedTeacher) break;
+      }
+      if (matchedTeacher) {
+        uploaderId = matchedTeacher.id;
+        uploaderNama = matchedTeacher.nama_lengkap;
+      } else if (remainingParts.length > 0) {
+        const folderGuru = remainingParts[remainingParts.length - 1];
+        uploaderId = 'drive_' + (normText(folderGuru) || 'guru');
+        uploaderNama = folderGuru;
+      }
+
+      // 5. Mata Pelajaran (cocokkan nama mapel penuh atau singkatan mapel di nama file)
+      const allMapel = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel;
+      const mapelCandidates = [];
+      allMapel.forEach(m => {
+        mapelCandidates.push({ token: m, mapel: m });
+        const abbr = getMapelAbbr(m);
+        if (abbr && abbr.toLowerCase() !== m.toLowerCase()) {
+          mapelCandidates.push({ token: abbr, mapel: m });
+        }
+      });
+      mapelCandidates.sort((a, b) => b.token.length - a.token.length);
+      let mapel = '-';
+      for (const cand of mapelCandidates) {
+        if (new RegExp(`(^|[^A-Za-z0-9])${escapeRegex(cand.token)}([^A-Za-z0-9]|$)`, 'i').test(baseName)) {
+          mapel = cand.mapel;
+          break;
+        }
+      }
+
+      // 6. Kelas (cocokkan KELAS VI / KELAS 6 / KLS 5A)
+      const allKelas = Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas;
+      let kelas = '-';
+      const kelasMatch = baseName.match(/\b(?:kelas|kls)\.?\s*(XII|XI|X|IX|VIII|VII|VI|IV|V|III|II|I|\d+)\s*([A-Za-z]?)\b/i);
+      if (kelasMatch) {
+        const numPart = /^\d+$/.test(kelasMatch[1]) ? Number(kelasMatch[1]) : romanToInt(kelasMatch[1]);
+        const letter = (kelasMatch[2] || '').toUpperCase();
+        if (numPart) {
+          const exactLabel = `Kelas ${numPart}${letter}`;
+          const matchedKelas = allKelas.find(k => k.toLowerCase() === exactLabel.toLowerCase())
+            || allKelas.find(k => k.toLowerCase() === `kelas ${numPart}`);
+          kelas = matchedKelas || exactLabel;
+        }
+      }
+
+      // 7. Semester
+      let semester = state.settings.semester_aktif;
+      if (/\b(?:semester|smt)\.?\s*(1|ganjil)\b|\bganjil\b/i.test(baseName)) {
+        semester = 'Ganjil';
+      } else if (/\b(?:semester|smt)\.?\s*(2|genap)\b|\bgenap\b/i.test(baseName)) {
+        semester = 'Genap';
+      }
+
+      return {
+        judul: baseName,
+        kategori_id: matchedCat.id,
+        kategori_nama: matchedCat.nama,
+        kelas,
+        mapel,
+        tahun_pelajaran: tahun,
+        semester,
+        deskripsi: pathParts.length ? `Disinkronkan dari Google Drive (${pathParts.join(' / ')})` : 'Disinkronkan dari Google Drive',
+        nama_file: fileName,
+        nama_file_asli: fileName,
+        jenis_soal: jenisSoal,
+        tipe_file: driveFile.mimeType || 'application/octet-stream',
+        ukuran_file: Number(driveFile.fileSize) || 0,
+        drive_file_id: driveFile.fileId,
+        drive_url: driveFile.fileUrl,
+        visibilitas: 'privat',
+        uploader_id: uploaderId,
+        uploader_nama: uploaderNama,
+        synced_from_drive: true,
+        created_at_ms: Number(driveFile.createdTime) || Date.now()
+      };
+    }
+
+    async function syncArchivesFromDrive() {
+      if (state.isSyncingDrive) return;
+      const bridgeUrl = state.settings.drive_bridge_url?.trim();
+      const rootFolderId = state.settings.drive_root_folder_id?.trim();
+
+      if (!bridgeUrl) {
+        showToast('URL Web App Bridge Google Drive belum diisi di menu Kategori & Drive.', 'warning');
+        return;
+      }
+      if (!rootFolderId) {
+        showToast('Isi terlebih dahulu "ID Folder Utama Google Drive" di menu Kategori & Drive agar sinkronisasi tepat sasaran.', 'warning');
+        return;
+      }
+
+      state.isSyncingDrive = true;
+      renderApp();
+      showToast('Memindai folder Google Drive...', 'info');
+
+      try {
+        const existingIds = new Set(
+          state.archives.map(a => extractDriveFileId(a)).filter(Boolean)
+        );
+
+        const resp = await fetch(bridgeUrl, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'sync',
+            rootFolderId,
+            knownIds: Array.from(existingIds)
+          })
+        });
+
+        let result;
+        try {
+          result = await resp.json();
+        } catch {
+          throw new Error('Respon Bridge Google Drive tidak valid. Pastikan Code.gs sudah diperbarui dengan action "sync" dan di-deploy ulang (New version).');
+        }
+
+        if (result.status !== 'success') {
+          throw new Error(result.message || 'Gagal memindai Google Drive. Pastikan Code.gs sudah versi terbaru.');
+        }
+
+        const driveFiles = Array.isArray(result.files) ? result.files : [];
+        const newFiles = driveFiles.filter(f => f.fileId && !existingIds.has(String(f.fileId)));
+
+        let added = 0;
+        for (const f of newFiles) {
+          const payload = parseDriveFileMetadata(f);
+          if (!IS_PREVIEW && state.db) {
+            await addDoc(collection(state.db, 'archives'), {
+              ...payload,
+              created_at: serverTimestamp()
+            });
+          } else {
+            state.archives.unshift({ id: 'arc_sync_' + Date.now() + '_' + added, ...payload });
+          }
+          added++;
+        }
+
+        if (added > 0 && !IS_PREVIEW && state.db) {
+          await loadAllData();
+        }
+
+        const alreadyCount = driveFiles.length - newFiles.length;
+        if (added > 0) {
+          showToast(`Sinkronisasi selesai: ${added} file baru dari Drive masuk ke SI-ARSIP (${alreadyCount} sudah ada).`, 'success');
+        } else {
+          showToast(`Google Drive sudah sinkron (${driveFiles.length} file terbaca, tidak ada file baru).`, 'info');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Sinkronisasi Drive gagal: ' + err.message, 'error');
+      } finally {
+        state.isSyncingDrive = false;
+        renderApp();
+      }
+    }
+
     function openAppsScriptBridgeModal() {
       const scriptCode = `function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
     var action = data.action || 'upload';
+
+    if (action === 'sync') {
+      var syncRootId = String(data.rootFolderId || '').trim();
+      if (!syncRootId) {
+        return jsonResponse({
+          status: 'error',
+          message: 'ID Folder Utama Google Drive wajib diisi di Pengaturan agar sinkronisasi hanya memindai folder arsip sekolah.'
+        });
+      }
+      var syncRoot = DriveApp.getFolderById(syncRootId);
+      var knownSet = {};
+      if (Array.isArray(data.knownIds)) {
+        for (var i = 0; i < data.knownIds.length; i++) {
+          knownSet[String(data.knownIds[i])] = true;
+        }
+      }
+      var foundFiles = [];
+      collectDriveFiles(syncRoot, [], foundFiles, knownSet, 0);
+      return jsonResponse({
+        status: 'success',
+        totalScanned: foundFiles.length,
+        files: foundFiles
+      });
+    }
 
     if (action === 'delete') {
       var fileId = String(data.fileId || '').trim();
@@ -1842,6 +2125,36 @@
   }
 }
 
+function collectDriveFiles(folder, pathParts, out, knownSet, depth) {
+  if (depth > 5) return;
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var f = files.next();
+    if (f.isTrashed()) continue;
+    var fid = f.getId();
+    if (!knownSet[fid]) {
+      try {
+        f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      } catch (shareErr) {}
+    }
+    out.push({
+      fileId: fid,
+      fileName: f.getName(),
+      fileUrl: f.getUrl(),
+      mimeType: f.getMimeType(),
+      fileSize: f.getSize(),
+      createdTime: f.getDateCreated().getTime(),
+      pathParts: pathParts.slice()
+    });
+  }
+  var subFolders = folder.getFolders();
+  while (subFolders.hasNext()) {
+    var sub = subFolders.next();
+    if (sub.isTrashed()) continue;
+    collectDriveFiles(sub, pathParts.concat([sub.getName()]), out, knownSet, depth + 1);
+  }
+}
+
 function getOrCreateSubFolder(parent, name) {
   var safeName = String(name || 'Lainnya').replace(/[\\\\/:*?"<>|]/g, '_');
   var it = parent.getFoldersByName(safeName);
@@ -1858,7 +2171,7 @@ function jsonResponse(obj) {
         <div class="flex items-center justify-between mb-4">
           <div>
             <h3 class="text-base font-extrabold text-slate-900">Kode Google Apps Script Bridge</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Mendukung <b>Upload</b> dan <b>Hapus Otomatis</b> file di Google Drive. Deploy ulang sebagai Web App (Akses: Siapa saja).</p>
+            <p class="text-xs text-slate-500 mt-0.5">Mendukung <b>Upload</b>, <b>Hapus Otomatis</b>, dan <b>Sinkronisasi dari Google Drive</b>. Deploy ulang sebagai Web App (Akses: Siapa saja).</p>
           </div>
           <button id="close-script-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
@@ -1990,9 +2303,17 @@ function jsonResponse(obj) {
                 : `Menampilkan ${filtered.length} dokumen dari ${groupedByTeacher.length} guru`
               }</p>
             </div>
-            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${!onlyMine && state.session?.role === 'admin' ? `
+                <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
+                  <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
+                  <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
+                </button>
+              ` : ''}
+              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+              </button>
+            </div>
           </div>
 
           <!-- Bar Pencarian & Filter -->
@@ -2097,9 +2418,17 @@ function jsonResponse(obj) {
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Checklist Kelengkapan Arsip</h1>
               <p class="text-xs text-slate-500 mt-1">Pantau kategori dokumen yang sudah dan belum Anda unggah pada <b>TA ${escapeHtml(activeYear)} — Semester ${escapeHtml(activeSem)}</b>.</p>
             </div>
-            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${!onlyMine && state.session?.role === 'admin' ? `
+                <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center justify-center gap-2 px-4 py-3 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
+                  <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i>
+                  <span>${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}</span>
+                </button>
+              ` : ''}
+              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+              </button>
+            </div>
           </div>
 
           <!-- Ringkasan Progres Kelengkapan -->
@@ -3096,9 +3425,14 @@ function jsonResponse(obj) {
               </div>
 
               <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
-                <button id="btn-show-bridge-script" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
-                  <i data-lucide="code-2" class="w-4 h-4 text-blue-600"></i> Kode Apps Script Bridge
-                </button>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button id="btn-show-bridge-script" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">
+                    <i data-lucide="code-2" class="w-4 h-4 text-blue-600"></i> Kode Apps Script Bridge
+                  </button>
+                  <button type="button" ${state.isSyncingDrive ? 'disabled' : ''} class="btn-sync-drive inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-emerald-50 hover:bg-emerald-600 disabled:opacity-60 text-emerald-700 hover:text-white border border-emerald-200 hover:border-emerald-600 text-xs font-bold transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4 ${state.isSyncingDrive ? 'animate-spin' : ''}"></i> ${state.isSyncingDrive ? 'Menyinkronkan...' : 'Sinkronkan Drive'}
+                  </button>
+                </div>
                 <button type="submit" class="px-6 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
                   Simpan Pengaturan
                 </button>
@@ -3544,6 +3878,9 @@ function jsonResponse(obj) {
       });
 
       // Pengaturan Sekolah & Drive (Admin)
+      document.querySelectorAll('.btn-sync-drive').forEach(btn => {
+        btn.addEventListener('click', syncArchivesFromDrive);
+      });
       document.getElementById('btn-show-bridge-script')?.addEventListener('click', openAppsScriptBridgeModal);
       document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
