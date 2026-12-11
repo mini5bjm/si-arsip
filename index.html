@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1D74F5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>SI-ARSIP — Sistem Informasi Arsip Digital Guru</title>
+
+  <!-- PWA Manifest sebagai Data URI (Wajib 1 File) -->
+  <link rel="manifest" href='data:application/manifest+json;utf8,{"name":"SI-ARSIP Digital Guru","short_name":"SI-ARSIP","start_url":".","display":"standalone","background_color":"#F4F8FD","theme_color":"#1D74F5","description":"Aplikasi manajemen dan arsip dokumen guru terintegrasi Google Drive dan Firebase.","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 512 512%27%3E%3Crect width=%27512%27 height=%27512%27 rx=%27120%27 fill=%27%231D74F5%27/%3E%3Cpath d=%27M140 160h96l36 40h100c22 0 40 18 40 40v132c0 22-18 40-40 40H140c-22 0-40-18-40-40V200c0-22 18-40 40-40z%27 fill=%27%23FFFFFF%27/%3E%3Ccircle cx=%27256%27 cy=%27292%27 r=%2742%27 fill=%27%235B5CE6%27/%3E%3C/svg%3E","sizes":"512x512","type":"image/svg+xml","purpose":"any maskable"}]}' />
+
+  <!-- Google Fonts: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#F4F8FD',
+            primary: '#1D74F5',
+            authIndigo: '#5B5CE6',
+            authPanel: '#8B93F5',
+          },
+          boxShadow: {
+            soft: '0 8px 30px rgb(15 23 42 / 0.04)',
+            glass: '0 10px 35px rgb(29 116 245 / 0.12)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    /* Reset agar Full-Page menutupi elemen bawaan Blogger tanpa edit XML */
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background-color: #F4F8FD;
+      color: #0F172A;
+    }
+
+    /* Scrollbar halus */
+    #si-arsip-root ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    #si-arsip-root ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    #si-arsip-root ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    #si-arsip-root ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+
+    /* Efek Glassmorphism */
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.72);
+    }
+
+    /* Gradien Hero Banner (Referensi Dashboard) */
+    .hero-sky-gradient {
+      background: linear-gradient(115deg, #CBE8FF 0%, #8CC8FF 52%, #5AAEFF 100%);
+    }
+
+    /* Gradien Panel Kiri Login (Referensi Auth) */
+    .auth-left-gradient {
+      background: linear-gradient(160deg, #98A0FF 0%, #7B82F5 55%, #656CEE 100%);
+    }
+
+    /* Animasi Halus */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-up {
+      animation: fadeSlideUp 0.28s ease-out forwards;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-7px); }
+    }
+    .animate-float {
+      animation: floatSlow 4s ease-in-out infinite;
+    }
+
+    /* Media Queries Wajib: Desktop Fixed Sidebar vs Mobile Floating Bottom Nav */
+    .desktop-sidebar {
+      display: flex;
+    }
+    .mobile-bottom-nav {
+      display: none;
+    }
+    .main-shell-padding {
+      padding-left: 16rem; /* w-64 */
+      padding-bottom: 2rem;
+    }
+
+    @media (max-width: 1023px) {
+      .desktop-sidebar {
+        display: none !important;
+      }
+      .mobile-bottom-nav {
+        display: flex !important;
+      }
+      .main-shell-padding {
+        padding-left: 0 !important;
+        padding-bottom: 6.5rem !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Root Fullscreen Container -->
+  <div id="si-arsip-root" class="fixed inset-0 z-[99999] bg-[#F4F8FD] overflow-y-auto overflow-x-hidden antialiased text-slate-900">
+    <!-- Loading Screen Awal -->
+    <div id="app-loader" class="min-h-screen w-full flex flex-col items-center justify-center p-6">
+      <div class="w-16 h-16 rounded-3xl bg-blue-600 text-white flex items-center justify-center shadow-glass mb-4 animate-bounce">
+        <i data-lucide="folder-archive" class="w-8 h-8"></i>
+      </div>
+      <h2 class="text-lg font-bold text-slate-900">Memuat SI-ARSIP...</h2>
+      <p id="loader-status" class="text-xs text-slate-500 mt-1">Menghubungkan ke server & menyiapkan ruang kerja</p>
+    </div>
+
+    <!-- Container Utama SPA -->
+    <div id="app-mount" class="hidden min-h-screen w-full"></div>
+
+    <!-- Container Toast Notifikasi -->
+    <div id="toast-container" class="fixed top-5 right-5 z-[100020] flex flex-col gap-2.5 max-w-sm w-[calc(100%-2.5rem)] pointer-events-none"></div>
+
+    <!-- Container Modal Umum & Konfirmasi -->
+    <div id="modal-container" class="hidden fixed inset-0 z-[100010] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"></div>
+  </div>
+
+  <!-- Script Utama Tipe Module -->
+  <script type="module">
+    // =========================================================================
+    // 1. KONFIGURASI APLIKASI & SAKLAR DEPLOYMENT
+    // =========================================================================
+    const IS_PREVIEW = false; // Set true jika ingin mode simulasi lokal tanpa Firebase
+
+    // KONFIGURASI FIREBASE SI-ARSIP
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRLQpCRmgftQIhjbNnY8MHyGJNd3-KqPM",
+      authDomain: "si-arsip-ec7f4.firebaseapp.com",
+      projectId: "si-arsip-ec7f4",
+      storageBucket: "si-arsip-ec7f4.firebasestorage.app",
+      messagingSenderId: "893696158261",
+      appId: "1:893696158261:web:89b2f1ab1ef4b5bb275f7c"
+    };
+
+    // Impor Firebase Modular SDK v10.12.2
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      addDoc,
+      updateDoc,
+      deleteDoc,
+      query,
+      where,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // =========================================================================
+    // 2. IMPLEMENTASI SERVICE WORKER DINAMIS (PWA 1 FILE)
+    // =========================================================================
+    function registerDynamicServiceWorker() {
+      try {
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          const swCode = `
+            const CACHE_NAME = 'si-arsip-v1';
+            self.addEventListener('install', (e) => self.skipWaiting());
+            self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+            self.addEventListener('fetch', (e) => {
+              if (e.request.method !== 'GET') return;
+              e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+            });
+          `;
+          const blob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(blob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        }
+      } catch (e) {
+        // Abaikan jika browser/iframe tidak mengizinkan Blob SW
+      }
+    }
+
+    // =========================================================================
+    // 3. DATA SEED AWAL (UNTUK autoSetupDatabase & FALLBACK PREVIEW)
+    // =========================================================================
+    const DEFAULT_SETTINGS = {
+      nama_sekolah: "SDN / Madrasah Digital Nusantara",
+      tahun_pelajaran_aktif: "2026/2027",
+      semester_aktif: "Ganjil",
+      target_arsip_guru: 10,
+      drive_bridge_url: "",
+      drive_root_folder_id: ""
+    };
+
+    const DEFAULT_CATEGORIES = [
+      { id: "cat_bank_soal", nama: "Bank Soal", ikon: "file-question", warna_pastel: "violet", folder_drive: "01_Bank_Soal", urutan: 1 },
+      { id: "cat_kisi_kisi", nama: "Kisi-Kisi Soal", ikon: "list-checks", warna_pastel: "rose", folder_drive: "02_Kisi_Kisi_Soal", urutan: 2 },
+      { id: "cat_analisis", nama: "Analisis Hasil Ulangan", ikon: "bar-chart-3", warna_pastel: "emerald", folder_drive: "03_Analisis_Hasil_Ulangan", urutan: 3 },
+      { id: "cat_surat", nama: "Surat Administrasi", ikon: "mail-open", warna_pastel: "amber", folder_drive: "04_Surat_Administrasi", urutan: 4 },
+      { id: "cat_rapor", nama: "Nilai Rapor & Leger", ikon: "award", warna_pastel: "sky", folder_drive: "05_Nilai_Rapor_Leger", urutan: 5 },
+      { id: "cat_perangkat", nama: "Perangkat Pembelajaran", ikon: "book-open", warna_pastel: "violet", folder_drive: "06_Perangkat_Pembelajaran", urutan: 6 },
+      { id: "cat_jurnal", nama: "Jurnal & Presensi", ikon: "calendar-check", warna_pastel: "emerald", folder_drive: "07_Jurnal_Presensi", urutan: 7 },
+      { id: "cat_remedial", nama: "Remedial & Pengayaan", ikon: "sparkles", warna_pastel: "amber", folder_drive: "08_Remedial_Pengayaan", urutan: 8 },
+      { id: "cat_kepegawaian", nama: "SK & Kepegawaian", ikon: "badge-check", warna_pastel: "rose", folder_drive: "09_SK_Kepegawaian", urutan: 9 },
+      { id: "cat_dokumentasi", nama: "Dokumentasi Kegiatan", ikon: "folder-kanban", warna_pastel: "sky", folder_drive: "10_Dokumentasi_Kegiatan", urutan: 10 }
+    ];
+
+    const DEFAULT_GURU = [
+      { id: "guru_01", username: "guru1", password: "123456", nama_lengkap: "Budi Santoso, S.Pd.", jabatan: "Guru Kelas 5", mapel_kelas: "Kelas 5A", status: "aktif" },
+      { id: "guru_02", username: "guru2", password: "123456", nama_lengkap: "Siti Aminah, S.Pd.I.", jabatan: "Guru PAI", mapel_kelas: "Kelas 1-6", status: "aktif" },
+      { id: "guru_03", username: "guru3", password: "123456", nama_lengkap: "Ahmad Fauzi, S.Pd.", jabatan: "Guru Matematika", mapel_kelas: "Kelas 6B", status: "aktif" },
+      { id: "guru_04", username: "guru4", password: "123456", nama_lengkap: "Rina Kartika, M.Pd.", jabatan: "Guru Bahasa Indonesia", mapel_kelas: "Kelas 4A", status: "aktif" }
+    ];
+
+    const DEFAULT_ARCHIVES = [
+      {
+        id: "arc_demo_1",
+        judul: "Soal STS Matematika Semester Ganjil Kelas 5",
+        kategori_id: "cat_bank_soal",
+        kategori_nama: "Bank Soal",
+        kelas: "Kelas 5",
+        mapel: "Matematika",
+        tahun_pelajaran: "2026/2027",
+        semester: "Ganjil",
+        deskripsi: "Naskah soal STS Kurikulum Merdeka lengkap dengan kunci jawaban.",
+        nama_file: "STS_Matematika_Kls5_2026.pdf",
+        tipe_file: "application/pdf",
+        ukuran_file: 452100,
+        drive_file_id: "demo_file_1",
+        drive_url: "https://drive.google.com/",
+        visibilitas: "publik",
+        uploader_id: "guru_01",
+        uploader_nama: "Budi Santoso, S.Pd.",
+        created_at_ms: Date.now() - 86400000 * 2
+      },
+      {
+        id: "arc_demo_2",
+        judul: "Kisi-Kisi Sumatif Akhir Semester PAI",
+        kategori_id: "cat_kisi_kisi",
+        kategori_nama: "Kisi-Kisi Soal",
+        kelas: "Kelas 6",
+        mapel: "Pendidikan Agama Islam",
+        tahun_pelajaran: "2026/2027",
+        semester: "Ganjil",
+        deskripsi: "Pemetaan indikator soal pilihan ganda dan uraian.",
+        nama_file: "KisiKisi_SAS_PAI_Kls6.docx",
+        tipe_file: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ukuran_file: 185400,
+        drive_file_id: "demo_file_2",
+        drive_url: "https://drive.google.com/",
+        visibilitas: "publik",
+        uploader_id: "guru_02",
+        uploader_nama: "Siti Aminah, S.Pd.I.",
+        created_at_ms: Date.now() - 86400000
+      },
+      {
+        id: "arc_demo_3",
+        judul: "Analisis Hasil Ulangan Harian Bab 2 Pecahan",
+        kategori_id: "cat_analisis",
+        kategori_nama: "Analisis Hasil Ulangan",
+        kelas: "Kelas 6",
+        mapel: "Matematika",
+        tahun_pelajaran: "2026/2027",
+        semester: "Ganjil",
+        deskripsi: "Rekap ketuntasan belajar dan daftar siswa remedial.",
+        nama_file: "Analisis_UH2_Matematika.xlsx",
+        tipe_file: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ukuran_file: 98300,
+        drive_file_id: "demo_file_3",
+        drive_url: "https://drive.google.com/",
+        visibilitas: "publik",
+        uploader_id: "guru_03",
+        uploader_nama: "Ahmad Fauzi, S.Pd.",
+        created_at_ms: Date.now() - 3600000 * 6
+      }
+    ];
+
+    // =========================================================================
+    // 4. STATE APLIKASI TERPUSAT
+    // =========================================================================
+    const state = {
+      firebaseReady: false,
+      firebaseError: "",
+      app: null,
+      auth: null,
+      db: null,
+      session: null, // { role: 'admin'|'guru', id, nama, jabatan, username/email }
+      loginTab: 'guru', // 'guru' | 'admin'
+      activePage: 'dashboard', // dashboard | upload | explore | my-archives | teachers | settings
+      settings: { ...DEFAULT_SETTINGS },
+      categories: [],
+      teachers: [],
+      archives: [],
+      searchQuery: '',
+      filterCategory: 'all',
+      filterYear: 'all',
+      filterUploader: 'all',
+      selectedFile: null,
+      uploadProgress: 0,
+      isUploading: false
+    };
+
+    const PASTEL_STYLES = {
+      violet: { card: 'bg-violet-50 hover:bg-violet-100/70 border-violet-100', iconBg: 'bg-violet-500 text-white', text: 'text-violet-900', badge: 'bg-violet-100 text-violet-700' },
+      rose: { card: 'bg-rose-50 hover:bg-rose-100/70 border-rose-100', iconBg: 'bg-rose-500 text-white', text: 'text-rose-900', badge: 'bg-rose-100 text-rose-700' },
+      emerald: { card: 'bg-emerald-50 hover:bg-emerald-100/70 border-emerald-100', iconBg: 'bg-emerald-500 text-white', text: 'text-emerald-900', badge: 'bg-emerald-100 text-emerald-700' },
+      amber: { card: 'bg-amber-50 hover:bg-amber-100/70 border-amber-100', iconBg: 'bg-amber-500 text-white', text: 'text-amber-900', badge: 'bg-amber-100 text-amber-700' },
+      sky: { card: 'bg-sky-50 hover:bg-sky-100/70 border-sky-100', iconBg: 'bg-blue-500 text-white', text: 'text-sky-900', badge: 'bg-sky-100 text-sky-700' }
+    };
+
+    // =========================================================================
+    // 5. UTILITAS UI (TOAST, MODAL, FORMATTER, ESCAPE HTML)
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatBytes(bytes) {
+      const num = Number(bytes) || 0;
+      if (num === 0) return '0 KB';
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(num) / Math.log(1024));
+      return `${(num / Math.pow(1024, i)).toFixed(i > 1 ? 1 : 0)} ${sizes[i]}`;
+    }
+
+    function formatDate(ts) {
+      try {
+        let d;
+        if (!ts) return '-';
+        if (typeof ts === 'number') d = new Date(ts);
+        else if (ts.toDate) d = ts.toDate();
+        else if (ts.seconds) d = new Date(ts.seconds * 1000);
+        else d = new Date(ts);
+        return d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+      } catch {
+        return '-';
+      }
+    }
+
+    function getInitials(name) {
+      return String(name || 'U')
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map(w => w[0].toUpperCase())
+        .join('');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const icons = {
+        success: 'check-circle-2',
+        error: 'alert-circle',
+        warning: 'alert-triangle',
+        info: 'info'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-2xl shadow-lg text-xs font-semibold animate-fade-up ${styles[type] || styles.info}`;
+      toast.innerHTML = `<i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i><span class="leading-snug">${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      if (window.lucide) lucide.createIcons({ root: toast });
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-6px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3600);
+    }
+
+    function openModal(htmlContent) {
+      const modal = document.getElementById('modal-container');
+      if (!modal) return;
+      modal.innerHTML = `<div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 animate-fade-up relative">${htmlContent}</div>`;
+      modal.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons({ root: modal });
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal-container');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.innerHTML = '';
+    }
+
+    function openConfirmModal({ title, message, confirmText = 'Ya, Lanjutkan', danger = true, onConfirm }) {
+      openModal(`
+        <div class="flex items-start gap-3.5">
+          <div class="w-11 h-11 rounded-2xl ${danger ? 'bg-rose-50 text-rose-600' : 'bg-blue-50 text-blue-600'} flex items-center justify-center shrink-0">
+            <i data-lucide="${danger ? 'trash-2' : 'help-circle'}" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1">
+            <h3 class="text-base font-bold text-slate-900">${escapeHtml(title)}</h3>
+            <p class="text-xs text-slate-500 mt-1.5 leading-relaxed">${escapeHtml(message)}</p>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2.5 mt-6">
+          <button id="modal-cancel-btn" class="px-4 py-2.5 rounded-full text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">Batal</button>
+          <button id="modal-confirm-btn" class="px-5 py-2.5 rounded-full text-xs font-semibold text-white ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-600 hover:bg-blue-700'} transition shadow-sm">${escapeHtml(confirmText)}</button>
+        </div>
+      `);
+      document.getElementById('modal-cancel-btn')?.addEventListener('click', closeModal);
+      document.getElementById('modal-confirm-btn')?.addEventListener('click', async () => {
+        closeModal();
+        await onConfirm();
+      });
+    }
+
+    // =========================================================================
+    // 6. INISIALISASI FIREBASE & AUTO SETUP DATABASE
+    // =========================================================================
+    function withTimeout(promise, ms = 7000) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Koneksi database melebihi batas waktu (timeout).')), ms))
+      ]);
+    }
+
+    async function autoSetupDatabase() {
+      if (IS_PREVIEW || !state.db) return;
+
+      // 1. Cek & Seed Settings
+      const settingsRef = doc(state.db, 'settings', 'app_config');
+      const settingsSnap = await getDoc(settingsRef);
+      if (!settingsSnap.exists()) {
+        await setDoc(settingsRef, { ...DEFAULT_SETTINGS, updated_at: serverTimestamp() });
+      }
+
+      // 2. Cek & Seed Categories
+      const catSnap = await getDocs(collection(state.db, 'categories'));
+      if (catSnap.empty) {
+        for (const cat of DEFAULT_CATEGORIES) {
+          await setDoc(doc(state.db, 'categories', cat.id), cat);
+        }
+      }
+
+      // 3. Cek & Seed Akun Guru Awal (untuk Hybrid Login)
+      const guruSnap = await getDocs(collection(state.db, 'users_guru'));
+      if (guruSnap.empty) {
+        for (const g of DEFAULT_GURU) {
+          await setDoc(doc(state.db, 'users_guru', g.id), {
+            ...g,
+            created_at: serverTimestamp()
+          });
+        }
+      }
+
+      // 4. Cek & Seed Contoh Arsip Awal
+      const arcSnap = await getDocs(collection(state.db, 'archives'));
+      if (arcSnap.empty) {
+        for (const a of DEFAULT_ARCHIVES) {
+          await setDoc(doc(state.db, 'archives', a.id), {
+            ...a,
+            created_at: serverTimestamp()
+          });
+        }
+      }
+    }
+
+    async function loadAllData() {
+      if (IS_PREVIEW || !state.db) {
+        if (!state.categories.length) state.categories = [...DEFAULT_CATEGORIES];
+        if (!state.teachers.length) state.teachers = [...DEFAULT_GURU];
+        if (!state.archives.length) state.archives = [...DEFAULT_ARCHIVES];
+        return;
+      }
+
+      const [settingsSnap, catSnap, guruSnap, arcSnap] = await Promise.all([
+        getDoc(doc(state.db, 'settings', 'app_config')),
+        getDocs(collection(state.db, 'categories')),
+        getDocs(collection(state.db, 'users_guru')),
+        getDocs(collection(state.db, 'archives'))
+      ]);
+
+      if (settingsSnap.exists()) {
+        state.settings = { ...DEFAULT_SETTINGS, ...settingsSnap.data() };
+      }
+
+      state.categories = catSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (a.urutan || 99) - (b.urutan || 99));
+
+      state.teachers = guruSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || '')));
+
+      state.archives = arcSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => {
+          const tA = a.created_at?.seconds ? a.created_at.seconds * 1000 : (a.created_at_ms || 0);
+          const tB = b.created_at?.seconds ? b.created_at.seconds * 1000 : (b.created_at_ms || 0);
+          return tB - tA;
+        });
+    }
+
+    async function initApp() {
+      registerDynamicServiceWorker();
+      const statusEl = document.getElementById('loader-status');
+
+      try {
+        if (!IS_PREVIEW) {
+          if (statusEl) statusEl.textContent = 'Menghubungkan ke Firebase (si-arsip-ec7f4)...';
+          state.app = initializeApp(firebaseConfig);
+          state.auth = getAuth(state.app);
+          state.db = getFirestore(state.app);
+          state.firebaseReady = true;
+
+          // Jalankan autoSetupDatabase & muat data dengan batas waktu aman
+          try {
+            if (statusEl) statusEl.textContent = 'Menyinkronkan koleksi database...';
+            await withTimeout(autoSetupDatabase(), 8000);
+            await withTimeout(loadAllData(), 8000);
+          } catch (dbErr) {
+            console.warn('Firestore warning:', dbErr);
+            state.firebaseError = dbErr?.message || 'Gagal mengakses Firestore. Pastikan Firestore Database & Rules sudah dipublish.';
+            // Tetap isi fallback agar UI tidak kosong total saat diagnosa
+            state.categories = [...DEFAULT_CATEGORIES];
+            state.teachers = [...DEFAULT_GURU];
+            state.archives = [...DEFAULT_ARCHIVES];
+          }
+
+          // Cek sesi Admin via Firebase Auth atau sesi Guru di localStorage
+          await new Promise((resolve) => {
+            let resolved = false;
+            const timer = setTimeout(() => { if (!resolved) { resolved = true; resolve(); } }, 2500);
+            onAuthStateChanged(state.auth, (user) => {
+              if (user) {
+                state.session = {
+                  role: 'admin',
+                  id: user.uid,
+                  nama: 'Administrator Sekolah',
+                  jabatan: 'Admin SI-ARSIP',
+                  email: user.email
+                };
+              } else {
+                const savedGuru = localStorage.getItem('si_arsip_guru_session');
+                if (savedGuru) {
+                  try { state.session = JSON.parse(savedGuru); } catch { state.session = null; }
+                }
+              }
+              if (!resolved) {
+                resolved = true;
+                clearTimeout(timer);
+                resolve();
+              }
+            });
+          });
+        } else {
+          // Mode Preview Lokal
+          await loadAllData();
+          const savedSession = localStorage.getItem('si_arsip_preview_session');
+          if (savedSession) {
+            try { state.session = JSON.parse(savedSession); } catch { state.session = null; }
+          }
+        }
+      } catch (err) {
+        console.error('Init error:', err);
+        state.firebaseError = err?.message || 'Terjadi kesalahan saat inisialisasi aplikasi.';
+        state.categories = [...DEFAULT_CATEGORIES];
+        state.teachers = [...DEFAULT_GURU];
+        state.archives = [...DEFAULT_ARCHIVES];
+      } finally {
+        // PASTIKAN loader selalu disembunyikan dan tampilan utama selalu dirender
+        const loader = document.getElementById('app-loader');
+        const mount = document.getElementById('app-mount');
+        if (loader) loader.classList.add('hidden');
+        if (mount) mount.classList.remove('hidden');
+        renderApp();
+        if (state.firebaseError) {
+          showToast(state.firebaseError, 'warning');
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. LOGIKA AUTENTIKASI HYBRID (GURU VIA FIRESTORE, ADMIN VIA FIREBASE AUTH)
+    // =========================================================================
+    async function handleGuruLogin(username, password) {
+      const cleanUser = username.trim().toLowerCase();
+      const cleanPass = password.trim();
+      if (!cleanUser || !cleanPass) {
+        showToast('Username/NIP dan Kata Sandi wajib diisi.', 'warning');
+        return;
+      }
+
+      let found = null;
+      if (!IS_PREVIEW && state.db) {
+        try {
+          const q = query(collection(state.db, 'users_guru'), where('username', '==', cleanUser));
+          const snap = await getDocs(q);
+          snap.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (String(data.password) === cleanPass) {
+              found = { id: docSnap.id, ...data };
+            }
+          });
+        } catch (err) {
+          showToast('Gagal memeriksa akun guru di Firestore: ' + err.message, 'error');
+          return;
+        }
+      } else {
+        found = state.teachers.find(
+          t => String(t.username).toLowerCase() === cleanUser && String(t.password) === cleanPass
+        );
+      }
+
+      if (!found) {
+        showToast('Username/NIP atau Kata Sandi guru tidak cocok.', 'error');
+        return;
+      }
+      if (found.status === 'nonaktif') {
+        showToast('Akun guru Anda sedang dinonaktifkan oleh Admin.', 'error');
+        return;
+      }
+
+      state.session = {
+        role: 'guru',
+        id: found.id,
+        username: found.username,
+        nama: found.nama_lengkap,
+        jabatan: found.jabatan || 'Guru',
+        mapel_kelas: found.mapel_kelas || '-'
+      };
+
+      localStorage.setItem(IS_PREVIEW ? 'si_arsip_preview_session' : 'si_arsip_guru_session', JSON.stringify(state.session));
+      state.activePage = 'dashboard';
+      showToast(`Selamat datang, ${state.session.nama}!`, 'success');
+      if (!IS_PREVIEW && state.db) {
+        try { await loadAllData(); } catch {}
+      }
+      renderApp();
+    }
+
+    async function handleAdminLogin(email, password) {
+      const cleanEmail = email.trim();
+      const cleanPass = password.trim();
+      if (!cleanEmail || !cleanPass) {
+        showToast('Email dan Kata Sandi Admin wajib diisi.', 'warning');
+        return;
+      }
+
+      if (!IS_PREVIEW && state.auth) {
+        try {
+          const cred = await signInWithEmailAndPassword(state.auth, cleanEmail, cleanPass);
+          state.session = {
+            role: 'admin',
+            id: cred.user.uid,
+            nama: 'Administrator Sekolah',
+            jabatan: 'Admin SI-ARSIP',
+            email: cred.user.email
+          };
+          localStorage.removeItem('si_arsip_guru_session');
+          state.activePage = 'dashboard';
+          showToast('Berhasil masuk sebagai Admin!', 'success');
+          try { await loadAllData(); } catch {}
+          renderApp();
+        } catch (err) {
+          let msg = 'Email atau Kata Sandi Admin salah.';
+          if (err.code === 'auth/user-not-found') msg = 'Akun Admin belum terdaftar di Firebase Authentication.';
+          if (err.code === 'auth/invalid-credential') msg = 'Email atau Kata Sandi Admin tidak valid.';
+          showToast(msg, 'error');
+        }
+      } else {
+        if (cleanEmail === 'admin@sekolah.sch.id' && cleanPass === 'admin123') {
+          state.session = {
+            role: 'admin',
+            id: 'admin_preview',
+            nama: 'Administrator Sekolah',
+            jabatan: 'Admin SI-ARSIP',
+            email: cleanEmail
+          };
+          localStorage.setItem('si_arsip_preview_session', JSON.stringify(state.session));
+          state.activePage = 'dashboard';
+          showToast('Berhasil masuk sebagai Admin (Mode Preview)!', 'success');
+          renderApp();
+        } else {
+          showToast('Mode Preview Admin: admin@sekolah.sch.id / admin123', 'error');
+        }
+      }
+    }
+
+    async function handleLogout() {
+      if (!IS_PREVIEW && state.auth && state.session?.role === 'admin') {
+        try { await signOut(state.auth); } catch {}
+      }
+      localStorage.removeItem('si_arsip_guru_session');
+      localStorage.removeItem('si_arsip_preview_session');
+      state.session = null;
+      state.activePage = 'dashboard';
+      showToast('Anda telah keluar dari SI-ARSIP.', 'info');
+      renderApp();
+    }
+
+    // =========================================================================
+    // 8. RENDER HALAMAN LOGIN (SPLIT-SCREEN MODERN SESUAI REFERENSI 1)
+    // =========================================================================
+    function renderLoginView() {
+      const isGuru = state.loginTab === 'guru';
+      return `
+        <div class="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 bg-[#F4F8FD]">
+          <div class="w-full max-w-4xl bg-white rounded-[28px] shadow-[0_20px_60px_rgba(91,92,230,0.12)] overflow-hidden grid grid-cols-1 md:grid-cols-12 animate-fade-up border border-white">
+
+            <!-- Panel Kiri: Ilustrasi & Branding (40% / 5 cols) -->
+            <div class="md:col-span-5 auth-left-gradient text-white p-7 sm:p-9 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-white/10 blur-xl"></div>
+              <div class="absolute -bottom-16 -left-10 w-48 h-48 rounded-full bg-indigo-900/15 blur-xl"></div>
+
+              <div class="relative z-10">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center border border-white/30">
+                    <i data-lucide="folder-archive" class="w-5 h-5 text-white"></i>
+                  </div>
+                  <div>
+                    <div class="text-base font-extrabold tracking-tight leading-none">SI-ARSIP</div>
+                    <div class="text-[11px] text-indigo-100 mt-0.5">Arsip Digital Terpadu</div>
+                  </div>
+                </div>
+
+                <h1 class="text-2xl sm:text-[26px] font-extrabold leading-snug mt-7 tracking-tight">
+                  Simpan & Kelola Arsip Guru Lebih Cepat.
+                </h1>
+                <p class="text-xs text-indigo-100/90 mt-2.5 leading-relaxed">
+                  Upload soal, kisi-kisi, analisis ulangan, surat administrasi, hingga nilai rapor langsung tersimpan rapi di Google Drive sekolah.
+                </p>
+              </div>
+
+              <!-- Ilustrasi SVG Modern -->
+              <div class="relative z-10 mt-8 hidden md:flex items-center justify-center animate-float">
+                <svg viewBox="0 0 260 190" class="w-56 h-auto drop-shadow-lg" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <rect x="28" y="42" width="204" height="122" rx="22" fill="white" fill-opacity="0.16" stroke="white" stroke-opacity="0.35" stroke-width="2"/>
+                  <rect x="46" y="64" width="84" height="78" rx="14" fill="white"/>
+                  <rect x="58" y="78" width="44" height="8" rx="4" fill="#656CEE"/>
+                  <rect x="58" y="94" width="60" height="6" rx="3" fill="#CBD5E1"/>
+                  <rect x="58" y="106" width="52" height="6" rx="3" fill="#E2E8F0"/>
+                  <rect x="58" y="120" width="34" height="10" rx="5" fill="#1D74F5"/>
+                  <rect x="142" y="64" width="72" height="36" rx="12" fill="#FEF3C7"/>
+                  <circle cx="160" cy="82" r="9" fill="#F59E0B"/>
+                  <rect x="175" y="77" width="28" height="5" rx="2.5" fill="#B45309"/>
+                  <rect x="175" y="85" width="20" height="4" rx="2" fill="#D97706"/>
+                  <rect x="142" y="108" width="72" height="34" rx="12" fill="#D1FAE5"/>
+                  <circle cx="160" cy="125" r="9" fill="#10B981"/>
+                  <rect x="175" y="120" width="28" height="5" rx="2.5" fill="#047857"/>
+                  <rect x="175" y="128" width="18" height="4" rx="2" fill="#059669"/>
+                  <circle cx="218" cy="36" r="16" fill="#FFFFFF"/>
+                  <path d="M218 29V43M212 35L218 29L224 35" stroke="#5B5CE6" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+
+              <div class="relative z-10 mt-6 pt-4 border-t border-white/20 flex items-center justify-between text-[11px] text-indigo-100">
+                <span>${escapeHtml(state.settings.nama_sekolah)}</span>
+                <span class="px-2.5 py-0.5 rounded-full bg-white/15 font-semibold">TA ${escapeHtml(state.settings.tahun_pelajaran_aktif)}</span>
+              </div>
+            </div>
+
+            <!-- Panel Kanan: Form Login Minimalis (60% / 7 cols) -->
+            <div class="md:col-span-7 p-7 sm:p-11 flex flex-col justify-center bg-white">
+              ${state.firebaseError ? `
+                <div class="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-start gap-2.5">
+                  <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5 text-amber-600"></i>
+                  <div>
+                    <div class="font-bold">Info Koneksi Firebase</div>
+                    <div class="mt-0.5 leading-relaxed">${escapeHtml(state.firebaseError)}</div>
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="flex items-center justify-between gap-3 mb-6">
+                <div>
+                  <h2 class="text-2xl font-extrabold text-slate-900 tracking-tight">Masuk Akun</h2>
+                  <p class="text-xs text-slate-500 mt-1">Pilih portal akses Anda untuk melanjutkan</p>
+                </div>
+                <span class="text-[11px] font-semibold px-3 py-1 rounded-full ${IS_PREVIEW ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
+                  ${IS_PREVIEW ? 'Mode Preview' : 'Firebase Live'}
+                </span>
+              </div>
+
+              <!-- Switcher Portal Guru / Admin -->
+              <div class="grid grid-cols-2 p-1.5 bg-slate-100 rounded-2xl mb-7">
+                <button type="button" id="tab-login-guru" class="py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${isGuru ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                  <i data-lucide="user-check" class="w-4 h-4"></i> Portal Guru
+                </button>
+                <button type="button" id="tab-login-admin" class="py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${!isGuru ? 'bg-white text-indigo-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i> Portal Admin
+                </button>
+              </div>
+
+              <!-- Form Login Underline Style sesuai Referensi 1 -->
+              <form id="login-form" class="space-y-6">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    ${isGuru ? 'Username / NIP Guru' : 'Email Administrator'}
+                  </label>
+                  <input
+                    id="login-identifier"
+                    type="${isGuru ? 'text' : 'email'}"
+                    required
+                    autocomplete="username"
+                    placeholder="${isGuru ? 'Contoh: guru1' : 'admin@sekolah.sch.id'}"
+                    class="w-full py-2.5 border-b-2 border-slate-200 focus:border-indigo-500 outline-none text-sm font-medium text-slate-800 placeholder:text-slate-300 transition-colors bg-transparent"
+                  />
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Kata Sandi
+                  </label>
+                  <div class="relative">
+                    <input
+                      id="login-password"
+                      type="password"
+                      required
+                      autocomplete="current-password"
+                      placeholder="Masukkan kata sandi"
+                      class="w-full py-2.5 pr-10 border-b-2 border-slate-200 focus:border-indigo-500 outline-none text-sm font-medium text-slate-800 placeholder:text-slate-300 transition-colors bg-transparent"
+                    />
+                    <button type="button" id="toggle-pass-btn" class="absolute right-1 top-2.5 text-slate-400 hover:text-slate-600">
+                      <i data-lucide="eye" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  id="login-submit-btn"
+                  class="w-full py-3.5 rounded-full bg-[#5B5CE6] hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+                >
+                  <span>Masuk ke SI-ARSIP</span>
+                  <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+              </form>
+
+              <!-- Info Akun Demo Bawaan -->
+              <div class="mt-7 p-4 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+                ${isGuru
+                  ? `<span class="font-bold text-slate-700">Info Login Guru:</span> Akun bawaan otomatis <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">guru1</code> sandi <code class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-indigo-600">123456</code> (atau akun yang dibuat oleh Admin).`
+                  : `<span class="font-bold text-slate-700">Info Login Admin:</span> Gunakan email & kata sandi Admin yang terdaftar di menu <b>Authentication → Users</b> Firebase Console Anda.`
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. KOMPONEN NAVIGASI (DESKTOP FIXED SIDEBAR + MOBILE FLOATING BOTTOM NAV)
+    // =========================================================================
+    function getNavItems() {
+      const items = [
+        { id: 'dashboard', label: 'Beranda', icon: 'home' },
+        { id: 'upload', label: 'Upload Arsip', icon: 'cloud-upload' },
+        { id: 'explore', label: 'Jelajah Arsip', icon: 'folder-search' },
+        { id: 'my-archives', label: 'Arsip Saya', icon: 'file-text' }
+      ];
+      if (state.session?.role === 'admin') {
+        items.push({ id: 'teachers', label: 'Data Guru', icon: 'users' });
+        items.push({ id: 'settings', label: 'Kategori & Drive', icon: 'sliders-horizontal' });
+      }
+      return items;
+    }
+
+    function renderDesktopSidebar() {
+      const navItems = getNavItems();
+      const driveConnected = Boolean(state.settings.drive_bridge_url);
+      return `
+        <aside class="desktop-sidebar fixed top-0 left-0 bottom-0 w-64 bg-white border-r border-slate-100 flex-col justify-between p-5 z-40">
+          <div>
+            <!-- Logo Brand -->
+            <div class="flex items-center gap-3 px-2 mb-8">
+              <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-glass">
+                <i data-lucide="folder-archive" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="text-base font-extrabold text-slate-900 tracking-tight leading-none">SI-ARSIP</div>
+                <div class="text-[11px] font-medium text-slate-400 mt-1">Arsip Digital Guru</div>
+              </div>
+            </div>
+
+            <!-- Menu Navigasi -->
+            <nav class="space-y-1.5">
+              ${navItems.map(item => {
+                const active = state.activePage === item.id;
+                return `
+                  <button data-nav="${item.id}" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all ${
+                    active
+                      ? 'bg-[#EAF4FF] text-[#1D74F5]'
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                  }">
+                    <i data-lucide="${item.icon}" class="w-4 h-4 ${active ? 'text-[#1D74F5]' : 'text-slate-400'}"></i>
+                    <span>${item.label}</span>
+                  </button>
+                `;
+              }).join('')}
+            </nav>
+          </div>
+
+          <div class="space-y-4">
+            <!-- Kartu Status Integrasi Google Drive -->
+            <div class="p-4 rounded-3xl bg-[#EAF4FF] border border-blue-100/80">
+              <div class="flex items-center gap-2.5 mb-2">
+                <div class="w-8 h-8 rounded-xl bg-white text-blue-600 flex items-center justify-center shadow-sm">
+                  <i data-lucide="hard-drive" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <div class="text-xs font-bold text-slate-900">Google Drive</div>
+                  <div class="text-[10px] font-semibold ${driveConnected ? 'text-emerald-600' : 'text-amber-600'}">
+                    ${driveConnected ? '● Bridge Terhubung' : '● Mode Link / Belum Diatur'}
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-600 leading-relaxed mb-3">
+                ${driveConnected
+                  ? 'Upload file langsung tersimpan otomatis ke folder Drive sekolah.'
+                  : 'Hubungkan URL Bridge Drive di menu pengaturan Admin.'}
+              </p>
+              <button data-nav="${state.session?.role === 'admin' ? 'settings' : 'upload'}" class="nav-btn w-full py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold transition shadow-sm">
+                ${state.session?.role === 'admin' ? 'Atur Drive' : 'Upload Cepat'}
+              </button>
+            </div>
+
+            <!-- Profil User & Logout -->
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 px-1">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                  ${getInitials(state.session?.nama)}
+                </div>
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(state.session?.nama)}</div>
+                  <div class="text-[10px] text-slate-400 truncate">${escapeHtml(state.session?.jabatan)}</div>
+                </div>
+              </div>
+              <button id="btn-logout-desktop" title="Keluar" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+        </aside>
+      `;
+    }
+
+    function renderMobileBottomNav() {
+      const navItems = getNavItems();
+      return `
+        <nav class="mobile-bottom-nav fixed bottom-3 left-3 right-3 z-50 glass-panel rounded-3xl shadow-glass px-2 py-2 items-center justify-around">
+          ${navItems.map(item => {
+            const active = state.activePage === item.id;
+            return `
+              <button data-nav="${item.id}" class="nav-btn flex flex-col items-center justify-center gap-1 px-2.5 py-1.5 rounded-2xl transition-all ${
+                active ? 'text-[#1D74F5] bg-blue-50/90' : 'text-slate-400'
+              }">
+                <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+                <span class="text-[10px] font-bold leading-none">${item.label.split(' ')[0]}</span>
+              </button>
+            `;
+          }).join('')}
+        </nav>
+      `;
+    }
+
+    // =========================================================================
+    // 10. HALAMAN 1: BERANDA (DASHBOARD 3-KOLOM SESUAI REFERENSI 2)
+    // =========================================================================
+    function getVisibleArchives() {
+      if (state.session?.role === 'admin') return state.archives;
+      return state.archives.filter(a => a.visibilitas !== 'privat' || a.uploader_id === state.session?.id);
+    }
+
+    function renderDashboardPage() {
+      const visibleArchives = getVisibleArchives();
+      const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
+      const target = Math.max(1, Number(state.settings.target_arsip_guru) || 10);
+      const myCount = state.session?.role === 'admin' ? visibleArchives.length : myArchives.length;
+      const pct = Math.min(100, Math.round((myCount / target) * 100));
+      const dashOffset = 251.2 - (251.2 * pct) / 100;
+
+      // Hitung Leaderboard Guru Teraktif
+      const countByUploader = {};
+      state.archives.forEach(a => {
+        const key = a.uploader_id || a.uploader_nama || 'unknown';
+        if (!countByUploader[key]) {
+          countByUploader[key] = { id: a.uploader_id, nama: a.uploader_nama || 'Guru', total: 0 };
+        }
+        countByUploader[key].total += 1;
+      });
+      const leaderboard = Object.values(countByUploader)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 5);
+
+      const recentArchives = visibleArchives.slice(0, 5);
+      const topCategories = state.categories.slice(0, 8);
+
+      return `
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 animate-fade-up">
+          <!-- KOLOM TENGAH (Utama) -->
+          <div class="xl:col-span-8 space-y-6">
+            <!-- Top Bar Pencarian & Logout Mobile -->
+            <div class="flex items-center justify-between gap-3">
+              <div class="relative flex-1 max-w-md">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2"></i>
+                <input
+                  id="quick-search-input"
+                  type="text"
+                  value="${escapeHtml(state.searchQuery)}"
+                  placeholder="Cari soal, kisi-kisi, surat, atau nama guru..."
+                  class="w-full pl-11 pr-4 py-3 rounded-full bg-white text-xs font-medium text-slate-700 placeholder:text-slate-400 shadow-soft border border-slate-100 focus:border-blue-400 outline-none transition"
+                />
+              </div>
+              <button id="btn-logout-mobile" class="lg:hidden p-3 rounded-full bg-white text-slate-500 hover:text-rose-600 shadow-soft border border-slate-100" title="Keluar">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+              </button>
+            </div>
+
+            <!-- Hero Welcome Banner -->
+            <div class="hero-sky-gradient rounded-3xl p-6 sm:p-7 relative overflow-hidden shadow-soft">
+              <div class="absolute right-4 bottom-0 opacity-20 pointer-events-none">
+                <i data-lucide="folder-archive" class="w-40 h-40 text-white"></i>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 relative z-10">
+                <span class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white/85 backdrop-blur-sm text-[11px] font-bold text-slate-800 shadow-sm">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-blue-600"></i>
+                  TA ${escapeHtml(state.settings.tahun_pelajaran_aktif)} • Semester ${escapeHtml(state.settings.semester_aktif)}
+                </span>
+                <span class="text-[11px] font-bold text-slate-800/80">${escapeHtml(state.settings.nama_sekolah)}</span>
+              </div>
+
+              <div class="mt-5 relative z-10 max-w-lg">
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Halo, <span class="text-[#1D74F5]">${escapeHtml(state.session?.nama?.split(',')[0] || 'Guru')}!</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-700/90 mt-2 font-medium leading-relaxed">
+                  Kelola seluruh arsip pembelajaran dan administrasi sekolah Anda dalam satu tempat yang rapi dan terhubung ke Google Drive.
+                </p>
+                <div class="mt-5 flex flex-wrap items-center gap-3">
+                  <button data-nav="upload" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                    <span>Upload Arsip Baru</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                  </button>
+                  <button data-nav="explore" class="nav-btn inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-sm transition">
+                    <span>Jelajah Repositori</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kartu Highlight Kelengkapan -->
+            <div class="bg-[#EAF4FF] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-blue-100">
+              <div class="flex items-center gap-4">
+                <div class="w-12 h-12 rounded-2xl bg-white text-blue-600 flex items-center justify-center shadow-sm shrink-0">
+                  <i data-lucide="files" class="w-6 h-6"></i>
+                </div>
+                <div class="flex-1">
+                  <div class="text-sm font-bold text-slate-900">Repositori Arsip Sekolah</div>
+                  <div class="text-xs text-slate-500 mt-0.5">Total <b>${visibleArchives.length} dokumen</b> tersimpan dalam <b>${state.categories.length} kategori</b> aktif</div>
+                  <div class="w-full sm:w-64 h-2 bg-white rounded-full mt-2.5 overflow-hidden">
+                    <div class="h-full bg-[#1D74F5] rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+                  </div>
+                </div>
+              </div>
+              <button data-nav="my-archives" class="nav-btn px-4 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shrink-0 transition">
+                Lihat Arsip Saya
+              </button>
+            </div>
+
+            <!-- Grid Kategori Pastel -->
+            <div>
+              <div class="flex items-center justify-between mb-3.5">
+                <h2 class="text-base font-extrabold text-slate-900">Kategori Arsip</h2>
+                <button data-nav="explore" class="nav-btn text-xs font-bold text-blue-600 hover:underline">Lihat Semua</button>
+              </div>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+                ${topCategories.map(cat => {
+                  const style = PASTEL_STYLES[cat.warna_pastel] || PASTEL_STYLES.sky;
+                  const count = visibleArchives.filter(a => a.kategori_id === cat.id).length;
+                  return `
+                    <button data-filter-cat="${cat.id}" class="cat-quick-btn text-left p-4 rounded-2xl border ${style.card} transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3">
+                      <div class="w-10 h-10 rounded-full ${style.iconBg} flex items-center justify-center shadow-sm">
+                        <i data-lucide="${escapeHtml(cat.ikon || 'folder')}" class="w-4 h-4"></i>
+                      </div>
+                      <div>
+                        <div class="text-xs font-bold text-slate-900 line-clamp-1">${escapeHtml(cat.nama)}</div>
+                        <div class="flex items-center justify-between mt-1">
+                          <span class="text-[11px] font-medium text-slate-500">${count} dokumen</span>
+                          <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-slate-400"></i>
+                        </div>
+                      </div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <!-- Daftar Arsip Terbaru -->
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100">
+              <div class="flex items-center justify-between mb-4">
+                <h2 class="text-base font-extrabold text-slate-900">Arsip Terbaru Diunggah</h2>
+                <button data-nav="explore" class="nav-btn text-xs font-bold text-blue-600 hover:underline">Semua Dokumen</button>
+              </div>
+              ${recentArchives.length === 0 ? `
+                <div class="text-center py-8 text-xs text-slate-400">Belum ada arsip yang diunggah.</div>
+              ` : `
+                <div class="divide-y divide-slate-100">
+                  ${recentArchives.map(a => `
+                    <div class="py-3.5 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                          <i data-lucide="file-text" class="w-5 h-5"></i>
+                        </div>
+                        <div class="min-w-0">
+                          <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(a.judul)}</div>
+                          <div class="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                            <span class="font-semibold text-blue-600">${escapeHtml(a.kategori_nama)}</span>
+                            <span>•</span>
+                            <span>${escapeHtml(a.uploader_nama)}</span>
+                            <span>•</span>
+                            <span>${formatDate(a.created_at || a.created_at_ms)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <a href="${escapeHtml(a.drive_url)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full bg-slate-100 hover:bg-blue-600 hover:text-white text-slate-700 text-[11px] font-bold transition shrink-0 flex items-center gap-1.5">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                        <span class="hidden sm:inline">Buka Drive</span>
+                      </a>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+
+          <!-- KOLOM KANAN (Statistik Donat + Leaderboard Guru) -->
+          <div class="xl:col-span-4 space-y-6">
+            <!-- Mini Metrics Bar -->
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-white rounded-2xl p-4 shadow-soft border border-slate-100 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center">
+                  <i data-lucide="flame" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <div class="text-lg font-extrabold text-slate-900 leading-none">${myArchives.length}</div>
+                  <div class="text-[11px] text-slate-400 font-medium mt-1">Arsip Saya</div>
+                </div>
+              </div>
+              <div class="bg-white rounded-2xl p-4 shadow-soft border border-slate-100 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <i data-lucide="users" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <div class="text-lg font-extrabold text-slate-900 leading-none">${state.teachers.length}</div>
+                  <div class="text-[11px] text-slate-400 font-medium mt-1">Total Guru</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget Progres Kelengkapan Arsip (Circular SVG) -->
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100">
+              <h3 class="text-sm font-extrabold text-slate-900 mb-4">Target Kelengkapan Arsip</h3>
+              <div class="flex items-center gap-5">
+                <div class="relative w-24 h-24 shrink-0">
+                  <svg class="w-24 h-24 -rotate-90" viewBox="0 0 100 100">
+                    <circle cx="50" cy="50" r="40" stroke="#E2E8F0" stroke-width="10" fill="none" />
+                    <circle cx="50" cy="50" r="40" stroke="#1D74F5" stroke-width="10" stroke-linecap="round" fill="none" stroke-dasharray="251.2" stroke-dashoffset="${dashOffset}" />
+                  </svg>
+                  <div class="absolute inset-0 flex flex-col items-center justify-center">
+                    <span class="text-base font-extrabold text-slate-900">${myCount}/${target}</span>
+                    <span class="text-[10px] font-semibold text-slate-400">${pct}%</span>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-sm font-bold text-slate-900">${pct >= 100 ? 'Target Tercapai!' : 'Terus Lengkapi!'}</div>
+                  <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+                    Target semester ini adalah <b>${target} dokumen</b> arsip per guru.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Widget Kontributor Guru Teraktif (Leaderboard) -->
+            <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-sm font-extrabold text-slate-900">Kontributor Teraktif</h3>
+                <span class="text-[11px] font-semibold text-slate-400">Semester ini</span>
+              </div>
+              ${leaderboard.length === 0 ? `
+                <div class="text-xs text-slate-400 text-center py-4">Belum ada data kontributor.</div>
+              ` : `
+                <div class="space-y-2">
+                  ${leaderboard.map((item, idx) => {
+                    const isMe = item.id === state.session?.id;
+                    const rankColors = ['bg-amber-400 text-white', 'bg-slate-300 text-slate-700', 'bg-orange-300 text-white'];
+                    return `
+                      <div class="flex items-center justify-between p-2.5 rounded-2xl ${isMe ? 'bg-[#EAF4FF]' : 'hover:bg-slate-50'} transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                          <span class="w-6 h-6 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${rankColors[idx] || 'bg-slate-100 text-slate-500'}">
+                            ${idx + 1}
+                          </span>
+                          <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            ${getInitials(item.nama)}
+                          </div>
+                          <div class="text-xs font-bold ${isMe ? 'text-blue-700' : 'text-slate-800'} truncate">
+                            ${escapeHtml(item.nama)} ${isMe ? '(Anda)' : ''}
+                          </div>
+                        </div>
+                        <span class="text-xs font-extrabold text-slate-600 shrink-0 ml-2">${item.total} file</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. HALAMAN 2: UPLOAD ARSIP KE GOOGLE DRIVE
+    // =========================================================================
+    function renderUploadPage() {
+      const hasBridge = Boolean(state.settings.drive_bridge_url);
+      return `
+        <div class="max-w-3xl mx-auto animate-fade-up space-y-6">
+          <div>
+            <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Upload Arsip Baru</h1>
+            <p class="text-xs text-slate-500 mt-1">Pilih dokumen untuk langsung diunggah ke folder Google Drive sekolah dan dicatat ke database SI-ARSIP.</p>
+          </div>
+
+          <form id="upload-archive-form" class="bg-white rounded-3xl p-6 sm:p-7 shadow-soft border border-slate-100 space-y-5">
+            <!-- Area Drag & Drop File -->
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-2">File Dokumen (PDF, Word, Excel, PowerPoint, Gambar)</label>
+              <label for="file-upload-input" id="dropzone-area" class="flex flex-col items-center justify-center border-2 border-dashed border-blue-200 hover:border-blue-500 bg-[#F8FBFF] rounded-3xl p-7 cursor-pointer transition text-center">
+                <div class="w-12 h-12 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mb-3">
+                  <i data-lucide="cloud-upload" class="w-6 h-6"></i>
+                </div>
+                <div id="file-selected-name" class="text-sm font-bold text-slate-800">
+                  ${state.selectedFile ? escapeHtml(state.selectedFile.name) : 'Klik untuk pilih file atau seret ke sini'}
+                </div>
+                <div id="file-selected-meta" class="text-xs text-slate-400 mt-1">
+                  ${state.selectedFile ? formatBytes(state.selectedFile.size) : 'Maksimal ukuran file disarankan 15 MB'}
+                </div>
+                <input id="file-upload-input" type="file" class="hidden" />
+              </label>
+            </div>
+
+            ${!hasBridge ? `
+              <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-2">
+                <div class="font-bold flex items-center gap-1.5">
+                  <i data-lucide="info" class="w-4 h-4"></i> URL Bridge Google Drive belum diisi Admin
+                </div>
+                <p class="leading-relaxed">Anda tetap dapat menempelkan <b>Tautan Google Drive manual</b> di bawah ini, atau minta Admin mengisi URL Bridge di menu <b>Kategori & Drive</b> agar upload file berjalan otomatis.</p>
+                <input id="manual-drive-url" type="url" placeholder="https://drive.google.com/file/d/..." class="w-full px-4 py-2.5 rounded-xl bg-white border border-amber-200 text-xs text-slate-800 outline-none focus:border-blue-500" />
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Judul Dokumen *</label>
+                <input id="up-judul" type="text" required placeholder="Contoh: Soal Sumatif Tengah Semester IPA Kelas 5" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none transition" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kategori Arsip *</label>
+                <select id="up-kategori" required class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
+                  ${state.categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.nama)}</option>`).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran / Bidang</label>
+                <input id="up-mapel" type="text" placeholder="Contoh: Matematika / Administrasi" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kelas / Fase</label>
+                <input id="up-kelas" type="text" placeholder="Contoh: Kelas 5 / Semua Kelas" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Visibilitas Dokumen</label>
+                <select id="up-visibilitas" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
+                  <option value="publik">Publik Sekolah (Bisa dilihat guru lain)</option>
+                  <option value="privat">Privat (Hanya saya & Admin)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahun Pelajaran</label>
+                <input id="up-tahun" type="text" value="${escapeHtml(state.settings.tahun_pelajaran_aktif)}" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none" />
+              </div>
+
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Semester</label>
+                <select id="up-semester" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
+                  <option value="Ganjil" ${state.settings.semester_aktif === 'Ganjil' ? 'selected' : ''}>Ganjil</option>
+                  <option value="Genap" ${state.settings.semester_aktif === 'Genap' ? 'selected' : ''}>Genap</option>
+                </select>
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Keterangan Singkat</label>
+                <textarea id="up-deskripsi" rows="3" placeholder="Catatan tambahan mengenai dokumen ini..." class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none resize-none"></textarea>
+              </div>
+            </div>
+
+            <!-- Progress Bar Upload -->
+            <div id="upload-progress-wrap" class="hidden space-y-1.5">
+              <div class="flex justify-between text-xs font-bold text-blue-600">
+                <span id="upload-progress-label">Mengunggah ke Google Drive...</span>
+                <span id="upload-progress-pct">0%</span>
+              </div>
+              <div class="w-full h-2.5 bg-blue-100 rounded-full overflow-hidden">
+                <div id="upload-progress-bar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 10%"></div>
+              </div>
+            </div>
+
+            <div class="flex justify-end pt-2">
+              <button type="submit" id="btn-submit-upload" class="px-7 py-3.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition flex items-center gap-2">
+                <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                <span>Simpan & Upload Arsip</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          resolve(res.includes(',') ? res.split(',')[1] : res);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleUploadSubmit(e) {
+      e.preventDefault();
+      if (state.isUploading) return;
+
+      const judul = document.getElementById('up-judul')?.value.trim();
+      const kategoriId = document.getElementById('up-kategori')?.value;
+      const mapel = document.getElementById('up-mapel')?.value.trim() || '-';
+      const kelas = document.getElementById('up-kelas')?.value.trim() || '-';
+      const visibilitas = document.getElementById('up-visibilitas')?.value || 'publik';
+      const tahun = document.getElementById('up-tahun')?.value.trim() || state.settings.tahun_pelajaran_aktif;
+      const semester = document.getElementById('up-semester')?.value || state.settings.semester_aktif;
+      const deskripsi = document.getElementById('up-deskripsi')?.value.trim() || '';
+      const manualUrl = document.getElementById('manual-drive-url')?.value.trim() || '';
+
+      const catObj = state.categories.find(c => c.id === kategoriId) || { nama: 'Lainnya', folder_drive: 'Lainnya' };
+      const bridgeUrl = state.settings.drive_bridge_url?.trim();
+
+      if (!judul) {
+        showToast('Judul dokumen wajib diisi.', 'warning');
+        return;
+      }
+
+      if (bridgeUrl && !state.selectedFile) {
+        showToast('Silakan pilih file terlebih dahulu untuk diunggah ke Google Drive.', 'warning');
+        return;
+      }
+      if (!bridgeUrl && !state.selectedFile && !manualUrl) {
+        showToast('Pilih file atau masukkan tautan Google Drive manual.', 'warning');
+        return;
+      }
+
+      state.isUploading = true;
+      const btn = document.getElementById('btn-submit-upload');
+      const wrap = document.getElementById('upload-progress-wrap');
+      const bar = document.getElementById('upload-progress-bar');
+      const pctEl = document.getElementById('upload-progress-pct');
+      const labelEl = document.getElementById('upload-progress-label');
+
+      if (btn) btn.disabled = true;
+      if (wrap) wrap.classList.remove('hidden');
+
+      try {
+        let driveUrl = manualUrl || 'https://drive.google.com/';
+        let driveFileId = 'manual_' + Date.now();
+        let fileName = state.selectedFile ? state.selectedFile.name : `${judul}.pdf`;
+        let mimeType = state.selectedFile ? (state.selectedFile.type || 'application/octet-stream') : 'application/pdf';
+        let fileSize = state.selectedFile ? state.selectedFile.size : 0;
+
+        // Jika URL Bridge Google Drive sudah diisi, kirim file langsung ke Google Drive
+        if (bridgeUrl && state.selectedFile) {
+          if (bar) bar.style.width = '35%';
+          if (pctEl) pctEl.textContent = '35%';
+          if (labelEl) labelEl.textContent = 'Mengonversi file & mengirim ke Google Drive...';
+
+          const base64Data = await fileToBase64(state.selectedFile);
+          const resp = await fetch(bridgeUrl, {
+            method: 'POST',
+            body: JSON.stringify({
+              action: 'upload',
+              rootFolderId: state.settings.drive_root_folder_id || '',
+              tahunPelajaran: tahun,
+              categoryFolder: catObj.folder_drive || catObj.nama,
+              fileName,
+              mimeType,
+              base64Data
+            })
+          });
+          const result = await resp.json();
+          if (result.status !== 'success') {
+            throw new Error(result.message || 'Gagal mengunggah file ke Google Drive.');
+          }
+          driveUrl = result.fileUrl;
+          driveFileId = result.fileId;
+        }
+
+        if (bar) bar.style.width = '80%';
+        if (pctEl) pctEl.textContent = '80%';
+        if (labelEl) labelEl.textContent = 'Menyimpan metadata ke Firebase Firestore...';
+
+        const payload = {
+          judul,
+          kategori_id: kategoriId,
+          kategori_nama: catObj.nama,
+          kelas,
+          mapel,
+          tahun_pelajaran: tahun,
+          semester,
+          deskripsi,
+          nama_file: fileName,
+          tipe_file: mimeType,
+          ukuran_file: fileSize,
+          drive_file_id: driveFileId,
+          drive_url: driveUrl,
+          visibilitas,
+          uploader_id: state.session.id,
+          uploader_nama: state.session.nama,
+          created_at_ms: Date.now()
+        };
+
+        if (!IS_PREVIEW && state.db) {
+          await addDoc(collection(state.db, 'archives'), {
+            ...payload,
+            created_at: serverTimestamp()
+          });
+          await loadAllData();
+        } else {
+          state.archives.unshift({ id: 'arc_' + Date.now(), ...payload });
+        }
+
+        if (bar) bar.style.width = '100%';
+        if (pctEl) pctEl.textContent = '100%';
+        state.selectedFile = null;
+        showToast('Arsip berhasil disimpan!', 'success');
+        state.activePage = 'my-archives';
+        renderApp();
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Terjadi kesalahan saat mengunggah arsip.', 'error');
+      } finally {
+        state.isUploading = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 12. HALAMAN 3 & 4: JELAJAH ARSIP & ARSIP SAYA
+    // =========================================================================
+    function renderArchiveListPage(onlyMine = false) {
+      const baseList = onlyMine
+        ? state.archives.filter(a => a.uploader_id === state.session?.id)
+        : getVisibleArchives();
+
+      const years = [...new Set(state.archives.map(a => a.tahun_pelajaran).filter(Boolean))];
+      const q = state.searchQuery.trim().toLowerCase();
+
+      const filtered = baseList.filter(a => {
+        const matchCat = state.filterCategory === 'all' || a.kategori_id === state.filterCategory;
+        const matchYear = state.filterYear === 'all' || a.tahun_pelajaran === state.filterYear;
+        const matchQ = !q ||
+          String(a.judul || '').toLowerCase().includes(q) ||
+          String(a.kategori_nama || '').toLowerCase().includes(q) ||
+          String(a.mapel || '').toLowerCase().includes(q) ||
+          String(a.uploader_nama || '').toLowerCase().includes(q) ||
+          String(a.kelas || '').toLowerCase().includes(q);
+        return matchCat && matchYear && matchQ;
+      });
+
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">${onlyMine ? 'Arsip Saya' : 'Jelajah Arsip Sekolah'}</h1>
+              <p class="text-xs text-slate-500 mt-1">Menampilkan ${filtered.length} dari ${baseList.length} dokumen arsip</p>
+            </div>
+            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+            </button>
+          </div>
+
+          <!-- Bar Pencarian & Filter -->
+          <div class="bg-white rounded-3xl p-4 shadow-soft border border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-3">
+            <div class="sm:col-span-6 relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2"></i>
+              <input id="explore-search" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="Cari judul, mapel, kelas, atau guru..." class="w-full pl-11 pr-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+            </div>
+            <div class="sm:col-span-3">
+              <select id="explore-filter-cat" class="w-full px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none">
+                <option value="all">Semua Kategori</option>
+                ${state.categories.map(c => `<option value="${escapeHtml(c.id)}" ${state.filterCategory === c.id ? 'selected' : ''}>${escapeHtml(c.nama)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="sm:col-span-3">
+              <select id="explore-filter-year" class="w-full px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none">
+                <option value="all">Semua Tahun Pelajaran</option>
+                ${years.map(y => `<option value="${escapeHtml(y)}" ${state.filterYear === y ? 'selected' : ''}>TA ${escapeHtml(y)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <!-- Daftar Kartu Dokumen -->
+          ${filtered.length === 0 ? `
+            <div class="bg-white rounded-3xl p-12 text-center shadow-soft border border-slate-100">
+              <div class="w-14 h-14 rounded-3xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="folder-open" class="w-7 h-7"></i>
+              </div>
+              <div class="text-sm font-bold text-slate-700">Tidak ada arsip ditemukan</div>
+              <p class="text-xs text-slate-400 mt-1">Coba ubah kata kunci pencarian atau unggah arsip baru.</p>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${filtered.map(a => {
+                const canManage = state.session?.role === 'admin' || a.uploader_id === state.session?.id;
+                return `
+                  <div class="bg-white rounded-3xl p-5 shadow-soft border border-slate-100 flex flex-col justify-between gap-4 hover:border-blue-200 transition">
+                    <div>
+                      <div class="flex items-start justify-between gap-2">
+                        <span class="px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">
+                          ${escapeHtml(a.kategori_nama)}
+                        </span>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${a.visibilitas === 'privat' ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}">
+                          ${a.visibilitas === 'privat' ? 'Privat' : 'Publik'}
+                        </span>
+                      </div>
+                      <h3 class="text-sm font-extrabold text-slate-900 mt-3 leading-snug">${escapeHtml(a.judul)}</h3>
+                      <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
+
+                      <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
+                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">Mapel: <b>${escapeHtml(a.mapel || '-')}</b></span>
+                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">Kelas: <b>${escapeHtml(a.kelas || '-')}</b></span>
+                        <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
+                      </div>
+                    </div>
+
+                    <div class="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="text-[11px] font-bold text-slate-700 truncate">${escapeHtml(a.uploader_nama)}</div>
+                        <div class="text-[10px] text-slate-400">${formatDate(a.created_at || a.created_at_ms)} • ${formatBytes(a.ukuran_file)}</div>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <a href="${escapeHtml(a.drive_url)}" target="_blank" rel="noopener" class="px-3.5 py-2 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-[11px] font-bold transition flex items-center gap-1.5">
+                          <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Drive
+                        </a>
+                        ${canManage ? `
+                          <button data-delete-archive="${escapeHtml(a.id)}" class="btn-delete-archive p-2 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition" title="Hapus Arsip">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                          </button>
+                        ` : ''}
+                      </div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 13. HALAMAN 5 (ADMIN): MANAJEMEN AKUN GURU
+    // =========================================================================
+    function renderTeachersPage() {
+      return `
+        <div class="space-y-6 animate-fade-up">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Manajemen Akun Guru</h1>
+              <p class="text-xs text-slate-500 mt-1">Kelola username/NIP dan kata sandi untuk login Portal Guru (Hybrid Firestore).</p>
+            </div>
+            <button id="btn-add-teacher" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Guru
+            </button>
+          </div>
+
+          <div class="bg-white rounded-3xl shadow-soft border border-slate-100 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                    <th class="py-3.5 px-5">Nama Guru</th>
+                    <th class="py-3.5 px-5">Username / NIP</th>
+                    <th class="py-3.5 px-5">Kata Sandi</th>
+                    <th class="py-3.5 px-5">Jabatan</th>
+                    <th class="py-3.5 px-5">Status</th>
+                    <th class="py-3.5 px-5 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 text-xs">
+                  ${state.teachers.map(t => `
+                    <tr class="hover:bg-slate-50/70 transition">
+                      <td class="py-3.5 px-5 font-bold text-slate-900">${escapeHtml(t.nama_lengkap)}</td>
+                      <td class="py-3.5 px-5 font-mono text-indigo-600 font-semibold">${escapeHtml(t.username)}</td>
+                      <td class="py-3.5 px-5 font-mono text-slate-500">${escapeHtml(t.password)}</td>
+                      <td class="py-3.5 px-5 text-slate-600">${escapeHtml(t.jabatan || '-')}</td>
+                      <td class="py-3.5 px-5">
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${t.status === 'aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                          ${t.status === 'aktif' ? 'Aktif' : 'Nonaktif'}
+                        </span>
+                      </td>
+                      <td class="py-3.5 px-5 text-right space-x-1.5 whitespace-nowrap">
+                        <button data-edit-teacher="${escapeHtml(t.id)}" class="btn-edit-teacher px-3 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white font-bold transition">Edit</button>
+                        <button data-delete-teacher="${escapeHtml(t.id)}" class="btn-delete-teacher px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold transition">Hapus</button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function openTeacherFormModal(existing = null) {
+      openModal(`
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-base font-extrabold text-slate-900">${existing ? 'Edit Akun Guru' : 'Tambah Akun Guru Baru'}</h3>
+          <button id="close-teacher-modal" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="teacher-modal-form" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-700 mb-1">Nama Lengkap & Gelar *</label>
+            <input id="tm-nama" type="text" required value="${escapeHtml(existing?.nama_lengkap || '')}" placeholder="Contoh: Drs. Hendra Wijaya" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Username / NIP *</label>
+              <input id="tm-user" type="text" required value="${escapeHtml(existing?.username || '')}" placeholder="guru5" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Kata Sandi *</label>
+              <input id="tm-pass" type="text" required value="${escapeHtml(existing?.password || '123456')}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan</label>
+              <input id="tm-jabatan" type="text" value="${escapeHtml(existing?.jabatan || '')}" placeholder="Guru Kelas 3" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-700 mb-1">Status</label>
+              <select id="tm-status" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none">
+                <option value="aktif" ${existing?.status !== 'nonaktif' ? 'selected' : ''}>Aktif</option>
+                <option value="nonaktif" ${existing?.status === 'nonaktif' ? 'selected' : ''}>Nonaktif</option>
+              </select>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-3">
+            <button type="button" id="cancel-teacher-modal" class="px-4 py-2.5 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">Batal</button>
+            <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold">Simpan Data</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('close-teacher-modal')?.addEventListener('click', closeModal);
+      document.getElementById('cancel-teacher-modal')?.addEventListener('click', closeModal);
+      document.getElementById('teacher-modal-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+          nama_lengkap: document.getElementById('tm-nama').value.trim(),
+          username: document.getElementById('tm-user').value.trim().toLowerCase(),
+          password: document.getElementById('tm-pass').value.trim(),
+          jabatan: document.getElementById('tm-jabatan').value.trim() || 'Guru',
+          status: document.getElementById('tm-status').value
+        };
+        try {
+          if (!IS_PREVIEW && state.db) {
+            if (existing) {
+              await updateDoc(doc(state.db, 'users_guru', existing.id), payload);
+            } else {
+              await addDoc(collection(state.db, 'users_guru'), { ...payload, created_at: serverTimestamp() });
+            }
+            await loadAllData();
+          } else {
+            if (existing) {
+              const idx = state.teachers.findIndex(t => t.id === existing.id);
+              if (idx >= 0) state.teachers[idx] = { ...state.teachers[idx], ...payload };
+            } else {
+              state.teachers.push({ id: 'guru_' + Date.now(), ...payload });
+            }
+          }
+          closeModal();
+          showToast('Data guru berhasil disimpan.', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal menyimpan data guru: ' + err.message, 'error');
+        }
+      });
+    }
+
+    // =========================================================================
+    // 14. HALAMAN 6 (ADMIN): PENGATURAN KATEGORI & INTEGRASI GOOGLE DRIVE
+    // =========================================================================
+    function renderSettingsPage() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-fade-up">
+          <!-- Form Pengaturan Sekolah & Drive Bridge -->
+          <div class="lg:col-span-7 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
+            <h2 class="text-lg font-extrabold text-slate-900 mb-1">Pengaturan Sekolah & Google Drive</h2>
+            <p class="text-xs text-slate-500 mb-5">Atur identitas sekolah, tahun pelajaran aktif, dan URL Web App Bridge Google Drive.</p>
+
+            <form id="settings-form" class="space-y-4">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Nama Sekolah / Madrasah</label>
+                <input id="set-sekolah" type="text" value="${escapeHtml(state.settings.nama_sekolah)}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              </div>
+              <div class="grid grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Pelajaran</label>
+                  <input id="set-tahun" type="text" value="${escapeHtml(state.settings.tahun_pelajaran_aktif)}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Semester</label>
+                  <select id="set-semester" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none">
+                    <option value="Ganjil" ${state.settings.semester_aktif === 'Ganjil' ? 'selected' : ''}>Ganjil</option>
+                    <option value="Genap" ${state.settings.semester_aktif === 'Genap' ? 'selected' : ''}>Genap</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Target Arsip/Guru</label>
+                  <input id="set-target" type="number" min="1" value="${escapeHtml(state.settings.target_arsip_guru)}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                </div>
+              </div>
+
+              <div class="pt-3 border-t border-slate-100">
+                <label class="block text-xs font-bold text-slate-700 mb-1">URL Web App Bridge Google Drive (Apps Script)</label>
+                <input id="set-bridge-url" type="url" value="${escapeHtml(state.settings.drive_bridge_url || '')}" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">ID Folder Utama Google Drive (Opsional)</label>
+                <input id="set-folder-id" type="text" value="${escapeHtml(state.settings.drive_root_folder_id || '')}" placeholder="Contoh: 1A2b3C4d5E6f7G8h9I0j" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              </div>
+
+              <div class="pt-2 flex justify-end">
+                <button type="submit" class="px-6 py-3 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+                  Simpan Pengaturan
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Manajemen Kategori Arsip -->
+          <div class="lg:col-span-5 bg-white rounded-3xl p-6 shadow-soft border border-slate-100 flex flex-col justify-between">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 mb-1">Kategori Arsip</h2>
+              <p class="text-xs text-slate-500 mb-4">Tambah atau hapus kategori dokumen yang tersedia untuk guru.</p>
+
+              <form id="add-category-form" class="flex gap-2 mb-5">
+                <input id="new-cat-name" type="text" required placeholder="Nama kategori baru..." class="flex-1 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+                <button type="submit" class="px-4 py-2.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">Tambah</button>
+              </form>
+
+              <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
+                ${state.categories.map(c => `
+                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <i data-lucide="${escapeHtml(c.ikon || 'folder')}" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(c.nama)}</span>
+                    </div>
+                    <button data-delete-cat="${escapeHtml(c.id)}" class="btn-delete-cat p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 15. RENDER UTAMA & PENGIKATAN EVENT (EVENT BINDING)
+    // =========================================================================
+    function renderApp() {
+      const mount = document.getElementById('app-mount');
+      if (!mount) return;
+
+      if (!state.session) {
+        mount.innerHTML = renderLoginView();
+        if (window.lucide) lucide.createIcons();
+        bindLoginEvents();
+        return;
+      }
+
+      let pageHtml = '';
+      switch (state.activePage) {
+        case 'upload': pageHtml = renderUploadPage(); break;
+        case 'explore': pageHtml = renderArchiveListPage(false); break;
+        case 'my-archives': pageHtml = renderArchiveListPage(true); break;
+        case 'teachers': pageHtml = state.session.role === 'admin' ? renderTeachersPage() : renderDashboardPage(); break;
+        case 'settings': pageHtml = state.session.role === 'admin' ? renderSettingsPage() : renderDashboardPage(); break;
+        default: pageHtml = renderDashboardPage(); break;
+      }
+
+      mount.innerHTML = `
+        <div class="min-h-screen w-full bg-[#F4F8FD]">
+          ${renderDesktopSidebar()}
+          <main class="main-shell-padding min-h-screen">
+            <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+              ${pageHtml}
+            </div>
+          </main>
+          ${renderMobileBottomNav()}
+        </div>
+      `;
+
+      if (window.lucide) lucide.createIcons();
+      bindAppEvents();
+    }
+
+    function bindLoginEvents() {
+      document.getElementById('tab-login-guru')?.addEventListener('click', () => {
+        state.loginTab = 'guru';
+        renderApp();
+      });
+      document.getElementById('tab-login-admin')?.addEventListener('click', () => {
+        state.loginTab = 'admin';
+        renderApp();
+      });
+      document.getElementById('toggle-pass-btn')?.addEventListener('click', () => {
+        const inp = document.getElementById('login-password');
+        if (inp) inp.type = inp.type === 'password' ? 'text' : 'password';
+      });
+      document.getElementById('login-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const idVal = document.getElementById('login-identifier')?.value || '';
+        const passVal = document.getElementById('login-password')?.value || '';
+        const btn = document.getElementById('login-submit-btn');
+        if (btn) {
+          btn.disabled = true;
+          btn.innerHTML = '<span>Memverifikasi...</span>';
+        }
+        try {
+          if (state.loginTab === 'guru') {
+            await handleGuruLogin(idVal, passVal);
+          } else {
+            await handleAdminLogin(idVal, passVal);
+          }
+        } finally {
+          const freshBtn = document.getElementById('login-submit-btn');
+          if (freshBtn) {
+            freshBtn.disabled = false;
+            freshBtn.innerHTML = '<span>Masuk ke SI-ARSIP</span><i data-lucide="arrow-right" class="w-4 h-4"></i>';
+            if (window.lucide) lucide.createIcons({ root: freshBtn });
+          }
+        }
+      });
+    }
+
+    function bindAppEvents() {
+      // Navigasi Sidebar & Bottom Bar
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-nav');
+          if (target) {
+            state.activePage = target;
+            renderApp();
+          }
+        });
+      });
+
+      // Logout
+      document.getElementById('btn-logout-desktop')?.addEventListener('click', handleLogout);
+      document.getElementById('btn-logout-mobile')?.addEventListener('click', handleLogout);
+
+      // Quick Search di Dashboard
+      const quickSearch = document.getElementById('quick-search-input');
+      quickSearch?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          state.searchQuery = quickSearch.value;
+          state.activePage = 'explore';
+          renderApp();
+        }
+      });
+
+      // Klik Kartu Kategori di Dashboard
+      document.querySelectorAll('.cat-quick-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.filterCategory = btn.getAttribute('data-filter-cat') || 'all';
+          state.activePage = 'explore';
+          renderApp();
+        });
+      });
+
+      // Halaman Upload
+      const fileInput = document.getElementById('file-upload-input');
+      fileInput?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (f) {
+          state.selectedFile = f;
+          const nameEl = document.getElementById('file-selected-name');
+          const metaEl = document.getElementById('file-selected-meta');
+          if (nameEl) nameEl.textContent = f.name;
+          if (metaEl) metaEl.textContent = formatBytes(f.size);
+        }
+      });
+      document.getElementById('upload-archive-form')?.addEventListener('submit', handleUploadSubmit);
+
+      // Filter Jelajah Arsip & Arsip Saya
+      const expSearch = document.getElementById('explore-search');
+      expSearch?.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderApp();
+        const el = document.getElementById('explore-search');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      });
+      document.getElementById('explore-filter-cat')?.addEventListener('change', (e) => {
+        state.filterCategory = e.target.value;
+        renderApp();
+      });
+      document.getElementById('explore-filter-year')?.addEventListener('change', (e) => {
+        state.filterYear = e.target.value;
+        renderApp();
+      });
+
+      // Hapus Arsip
+      document.querySelectorAll('.btn-delete-archive').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-archive');
+          openConfirmModal({
+            title: 'Hapus Arsip?',
+            message: 'Metadata arsip ini akan dihapus dari SI-ARSIP. Tindakan ini tidak dapat dibatalkan.',
+            confirmText: 'Ya, Hapus',
+            onConfirm: async () => {
+              try {
+                if (!IS_PREVIEW && state.db) {
+                  await deleteDoc(doc(state.db, 'archives', id));
+                  await loadAllData();
+                } else {
+                  state.archives = state.archives.filter(a => a.id !== id);
+                }
+                showToast('Arsip berhasil dihapus.', 'success');
+                renderApp();
+              } catch (err) {
+                showToast('Gagal menghapus arsip: ' + err.message, 'error');
+              }
+            }
+          });
+        });
+      });
+
+      // Manajemen Guru (Admin)
+      document.getElementById('btn-add-teacher')?.addEventListener('click', () => openTeacherFormModal(null));
+      document.querySelectorAll('.btn-edit-teacher').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-edit-teacher');
+          const guru = state.teachers.find(t => t.id === id);
+          if (guru) openTeacherFormModal(guru);
+        });
+      });
+      document.querySelectorAll('.btn-delete-teacher').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-teacher');
+          openConfirmModal({
+            title: 'Hapus Akun Guru?',
+            message: 'Guru ini tidak akan bisa login lagi ke SI-ARSIP.',
+            confirmText: 'Hapus Akun',
+            onConfirm: async () => {
+              try {
+                if (!IS_PREVIEW && state.db) {
+                  await deleteDoc(doc(state.db, 'users_guru', id));
+                  await loadAllData();
+                } else {
+                  state.teachers = state.teachers.filter(t => t.id !== id);
+                }
+                showToast('Akun guru dihapus.', 'success');
+                renderApp();
+              } catch (err) {
+                showToast('Gagal menghapus guru: ' + err.message, 'error');
+              }
+            }
+          });
+        });
+      });
+
+      // Pengaturan Sekolah & Drive (Admin)
+      document.getElementById('settings-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const newSettings = {
+          nama_sekolah: document.getElementById('set-sekolah').value.trim(),
+          tahun_pelajaran_aktif: document.getElementById('set-tahun').value.trim(),
+          semester_aktif: document.getElementById('set-semester').value,
+          target_arsip_guru: Number(document.getElementById('set-target').value) || 10,
+          drive_bridge_url: document.getElementById('set-bridge-url').value.trim(),
+          drive_root_folder_id: document.getElementById('set-folder-id').value.trim()
+        };
+        try {
+          if (!IS_PREVIEW && state.db) {
+            await setDoc(doc(state.db, 'settings', 'app_config'), { ...newSettings, updated_at: serverTimestamp() }, { merge: true });
+            await loadAllData();
+          } else {
+            state.settings = { ...state.settings, ...newSettings };
+          }
+          showToast('Pengaturan berhasil disimpan!', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal menyimpan pengaturan: ' + err.message, 'error');
+        }
+      });
+
+      // Tambah & Hapus Kategori (Admin)
+      document.getElementById('add-category-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const nama = document.getElementById('new-cat-name')?.value.trim();
+        if (!nama) return;
+        const colors = ['violet', 'rose', 'emerald', 'amber', 'sky'];
+        const payload = {
+          nama,
+          ikon: 'folder',
+          warna_pastel: colors[state.categories.length % colors.length],
+          folder_drive: nama.replace(/\s+/g, '_'),
+          urutan: state.categories.length + 1
+        };
+        try {
+          if (!IS_PREVIEW && state.db) {
+            await addDoc(collection(state.db, 'categories'), payload);
+            await loadAllData();
+          } else {
+            state.categories.push({ id: 'cat_' + Date.now(), ...payload });
+          }
+          showToast('Kategori baru ditambahkan!', 'success');
+          renderApp();
+        } catch (err) {
+          showToast('Gagal menambah kategori: ' + err.message, 'error');
+        }
+      });
+
+      document.querySelectorAll('.btn-delete-cat').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-cat');
+          openConfirmModal({
+            title: 'Hapus Kategori?',
+            message: 'Kategori akan dihapus dari pilihan upload baru.',
+            confirmText: 'Hapus',
+            onConfirm: async () => {
+              try {
+                if (!IS_PREVIEW && state.db) {
+                  await deleteDoc(doc(state.db, 'categories', id));
+                  await loadAllData();
+                } else {
+                  state.categories = state.categories.filter(c => c.id !== id);
+                }
+                showToast('Kategori dihapus.', 'success');
+                renderApp();
+              } catch (err) {
+                showToast('Gagal menghapus kategori: ' + err.message, 'error');
+              }
+            }
+          });
+        });
+      });
+    }
+
+    // Jalankan Aplikasi saat DOM siap
+    if (window.lucide) lucide.createIcons();
+    initApp();
+  </script>
+</body>
+</html>
