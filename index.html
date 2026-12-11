@@ -264,46 +264,7 @@
       semester_aktif: "Ganjil",
       target_arsip_guru: 10,
       drive_bridge_url: "",
-      drive_root_folder_id: "",
-      daftar_mapel: [
-        "Al Qur'an Hadis",
-        "Akidah Akhlak",
-        "Fikih",
-        "SKI",
-        "Bahasa Arab",
-        "Pend. Pancasila",
-        "Bahasa Indonesia",
-        "Matematika",
-        "IPAS",
-        "PJOK",
-        "Seni Rupa",
-        "Bahasa Inggris",
-        "Baca Tulis Al Qur'an"
-      ],
-      daftar_kelas: [
-        "Kelas 1",
-        "Kelas 2",
-        "Kelas 3",
-        "Kelas 4",
-        "Kelas 5",
-        "Kelas 6"
-      ],
-      daftar_jenis_soal: ["ASAS", "ASAT", "ASTS", "UM", "SUMATIF", "SAS"],
-      singkatan_mapel: {
-        "Al Qur'an Hadis": "QH",
-        "Akidah Akhlak": "AA",
-        "Fikih": "FIKIH",
-        "SKI": "SKI",
-        "Bahasa Arab": "BARAB",
-        "Pend. Pancasila": "PP",
-        "Bahasa Indonesia": "BIND",
-        "Matematika": "MTK",
-        "IPAS": "IPAS",
-        "PJOK": "PJOK",
-        "Seni Rupa": "SENI RUPA",
-        "Bahasa Inggris": "BING",
-        "Baca Tulis Al Qur'an": "BTQ"
-      }
+      drive_root_folder_id: ""
     };
 
     const DEFAULT_CATEGORIES = [
@@ -374,24 +335,6 @@
         deskripsi: (typeof cat.petunjuk === 'string' && cat.petunjuk.trim()) ? cat.petunjuk.trim() : fallback.deskripsi,
         items: (Array.isArray(cat.daftar_dokumen) && cat.daftar_dokumen.length) ? cat.daftar_dokumen : fallback.items
       };
-    }
-
-    function getSubDocOptionsForCategory(kategoriId) {
-      const cat = state.categories.find(c => c.id === kategoriId);
-      const guide = getCategoryGuide(cat);
-      const baseJenis = getJenisSoalList();
-      const combined = [];
-      const seen = new Set();
-      // Utamakan item panduan kategori tersebut, lalu tambahkan jenis penilaian umum
-      guide.items.forEach(item => {
-        const up = String(item).trim().toUpperCase();
-        if (up && !seen.has(up)) { seen.add(up); combined.push(up); }
-      });
-      baseJenis.forEach(j => {
-        const up = String(j).trim().toUpperCase();
-        if (up && !seen.has(up)) { seen.add(up); combined.push(up); }
-      });
-      return combined;
     }
 
     const DEFAULT_GURU = [
@@ -484,7 +427,6 @@
       filterCategory: 'all',
       filterYear: 'all',
       filterUploader: 'all',
-      folderGroupBy: 'category', // 'category' | 'mapel' | 'kelas'
       activeFolderKey: null,
       preselectedUploadCategory: '',
       selectedFiles: [], // [{ uid, file, mapel, kelas }]
@@ -666,30 +608,6 @@
       }
     }
 
-    async function migrateMapelName(oldName, newName, newAbbr) {
-      try {
-        const list = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : [];
-        if (list.includes(oldName)) {
-          const updatedList = list.map(m => (m === oldName ? newName : m));
-          const abbrMap = { ...(state.settings.singkatan_mapel || {}) };
-          delete abbrMap[oldName];
-          abbrMap[newName] = newAbbr;
-          state.settings.daftar_mapel = updatedList;
-          state.settings.singkatan_mapel = abbrMap;
-          await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_mapel: updatedList, singkatan_mapel: abbrMap }, { merge: true });
-        }
-        for (const t of state.teachers) {
-          if (Array.isArray(t.mapel_ampu) && t.mapel_ampu.includes(oldName)) {
-            t.mapel_ampu = t.mapel_ampu.map(m => (m === oldName ? newName : m));
-            t.mapel_kelas = String(t.mapel_kelas || '').split(oldName).join(newName);
-            await updateDoc(doc(state.db, 'users_guru', t.id), { mapel_ampu: t.mapel_ampu, mapel_kelas: t.mapel_kelas });
-          }
-        }
-      } catch (err) {
-        console.warn('Migrasi nama mapel gagal:', err);
-      }
-    }
-
     async function loadAllData() {
       if (IS_PREVIEW || !state.db) {
         if (!state.previewSeeded) {
@@ -719,24 +637,6 @@
       state.teachers = guruSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => String(a.nama_lengkap || '').localeCompare(String(b.nama_lengkap || '')));
-
-      // Migrasi nama mapel lama: "SBDP" -> "Seni Rupa" (data yang sudah tersimpan di Firestore)
-      await migrateMapelName('SBDP', 'Seni Rupa', 'SENI RUPA');
-
-      // Tambahkan jenis penilaian SUMATIF & SAS satu kali ke daftar_jenis_soal yang sudah tersimpan
-      if (!state.settings.jenis_nilai_migrated && Array.isArray(state.settings.daftar_jenis_soal)) {
-        const mergedJenis = [...state.settings.daftar_jenis_soal];
-        ['SUMATIF', 'SAS'].forEach(j => {
-          if (!mergedJenis.some(x => String(x).toUpperCase() === j)) mergedJenis.push(j);
-        });
-        state.settings.daftar_jenis_soal = mergedJenis;
-        state.settings.jenis_nilai_migrated = true;
-        try {
-          await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_jenis_soal: mergedJenis, jenis_nilai_migrated: true }, { merge: true });
-        } catch (err) {
-          console.warn('Migrasi jenis penilaian gagal:', err);
-        }
-      }
 
       state.archives = arcSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
@@ -892,11 +792,7 @@
         id: found.id,
         username: found.username,
         nama: found.nama_lengkap,
-        jabatan: found.jabatan || 'Guru',
-        mapel_kelas: found.mapel_kelas || '-',
-        tipe_guru: found.tipe_guru || 'guru_mapel',
-        kelas_ampu: Array.isArray(found.kelas_ampu) ? found.kelas_ampu : [],
-        mapel_ampu: Array.isArray(found.mapel_ampu) ? found.mapel_ampu : []
+        jabatan: found.jabatan || 'Guru'
       };
 
       localStorage.setItem(IS_PREVIEW ? 'si_arsip_preview_session' : 'si_arsip_guru_session', JSON.stringify(state.session));
@@ -967,10 +863,6 @@
         username: teacher.username,
         nama: teacher.nama_lengkap,
         jabatan: teacher.jabatan || 'Guru',
-        mapel_kelas: teacher.mapel_kelas || '-',
-        tipe_guru: teacher.tipe_guru || 'guru_mapel',
-        kelas_ampu: Array.isArray(teacher.kelas_ampu) ? teacher.kelas_ampu : [],
-        mapel_ampu: Array.isArray(teacher.mapel_ampu) ? teacher.mapel_ampu : [],
         impersonatedByAdmin: adminSession
       };
       sessionStorage.setItem('si_arsip_impersonated_guru', JSON.stringify(guruSession));
@@ -1530,81 +1422,15 @@
     // =========================================================================
     // 11. HALAMAN 2: UPLOAD ARSIP KE GOOGLE DRIVE
     // =========================================================================
-    function getUploadOptionsForCurrentUser() {
-      const allMapel = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel;
-      const allKelas = Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas;
-      const currentTeacher = state.session?.role === 'guru'
-        ? (state.teachers.find(t => t.id === state.session.id) || state.session)
-        : null;
-      const assignedMapel = Array.isArray(currentTeacher?.mapel_ampu) && currentTeacher.mapel_ampu.length ? currentTeacher.mapel_ampu : null;
-      const assignedKelas = Array.isArray(currentTeacher?.kelas_ampu) && currentTeacher.kelas_ampu.length ? currentTeacher.kelas_ampu : null;
-      return {
-        mapelOptions: assignedMapel || allMapel,
-        kelasOptions: assignedKelas || allKelas,
-        assignedMapel,
-        assignedKelas
-      };
-    }
-
-    function detectDefaultsFromFileName(fileName, mapelOptions, kelasOptions, kategoriId = '') {
-      const baseName = String(fileName || '').replace(/\.[A-Za-z0-9]{1,6}$/, '').trim();
-      // Deteksi jenis penilaian / sub-dokumen (termasuk item panduan kategori seperti MODUL AJAR, ATP, CP, PROTA, PROMES)
-      let jenis = '';
-      const jenisPool = kategoriId ? getSubDocOptionsForCategory(kategoriId) : getJenisSoalList();
-      const sortedPool = [...jenisPool].sort((a, b) => b.length - a.length);
-      for (const j of sortedPool) {
-        if (new RegExp(`(^|[^A-Za-z0-9])${escapeRegex(j)}([^A-Za-z0-9]|$)`, 'i').test(baseName)) {
-          jenis = j;
-          break;
-        }
-      }
-      // Deteksi mapel (dari opsi mapel guru)
-      const mapelCandidates = [];
-      mapelOptions.forEach(m => {
-        mapelCandidates.push({ token: m, mapel: m });
-        const abbr = getMapelAbbr(m);
-        if (abbr && abbr.toLowerCase() !== m.toLowerCase()) {
-          mapelCandidates.push({ token: abbr, mapel: m });
-        }
-      });
-      mapelCandidates.sort((a, b) => b.token.length - a.token.length);
-      let mapel = '';
-      for (const cand of mapelCandidates) {
-        if (new RegExp(`(^|[^A-Za-z0-9])${escapeRegex(cand.token)}([^A-Za-z0-9]|$)`, 'i').test(baseName)) {
-          mapel = cand.mapel;
-          break;
-        }
-      }
-      if (!mapel && mapelOptions.length === 1) mapel = mapelOptions[0];
-
-      // Deteksi kelas (dari opsi kelas guru)
-      let kelas = '';
-      const kelasMatch = baseName.match(/\b(?:kelas|kls)\.?\s*(XII|XI|X|IX|VIII|VII|VI|IV|V|III|II|I|\d+)\s*([A-Za-z]?)\b/i);
-      if (kelasMatch) {
-        const numPart = /^\d+$/.test(kelasMatch[1]) ? Number(kelasMatch[1]) : romanToInt(kelasMatch[1]);
-        const letter = (kelasMatch[2] || '').toUpperCase();
-        if (numPart) {
-          const exact = `Kelas ${numPart}${letter}`;
-          const found = kelasOptions.find(k => k.toLowerCase() === exact.toLowerCase())
-            || kelasOptions.find(k => k.toLowerCase() === `kelas ${numPart}`);
-          if (found) kelas = found;
-        }
-      }
-      if (!kelas && kelasOptions.length === 1) kelas = kelasOptions[0];
-
-      return { jenis, mapel, kelas };
-    }
-
     function renderUploadPage() {
       const hasBridge = Boolean(state.settings.drive_bridge_url);
-      const { mapelOptions, kelasOptions, assignedMapel, assignedKelas } = getUploadOptionsForCurrentUser();
       const fileCount = state.selectedFiles.length;
 
       return `
-        <div class="max-w-4xl mx-auto animate-fade-up space-y-6">
+        <div class="max-w-3xl mx-auto animate-fade-up space-y-6">
           <div>
             <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Upload Arsip Baru</h1>
-            <p class="text-xs text-slate-500 mt-1">Pilih <b>satu atau banyak file sekaligus</b> untuk langsung diunggah ke Google Drive dengan penamaan otomatis.</p>
+            <p class="text-xs text-slate-500 mt-1">Pilih <b>satu atau banyak file sekaligus</b> untuk langsung diunggah ke folder Google Drive sesuai kategori dan nama Anda.</p>
           </div>
 
           <form id="upload-archive-form" class="bg-white rounded-3xl p-6 sm:p-7 shadow-soft border border-slate-100 space-y-5">
@@ -1624,7 +1450,7 @@
                 </div>
                 <div id="file-selected-meta" class="text-xs text-slate-400 mt-1">
                   ${fileCount === 0
-          ? 'Bisa langsung pilih beberapa file soal (Ctrl+Klik / blok) sekaligus'
+          ? 'Nama file di Google Drive mengikuti nama file asli yang Anda unggah'
           : `Total ukuran: ${formatBytes(state.selectedFiles.reduce((s, it) => s + (it.file.size || 0), 0))}`}
                 </div>
                 <input id="file-upload-input" type="file" multiple class="hidden" />
@@ -1642,45 +1468,19 @@
             ` : ''}
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div id="single-judul-wrap" class="sm:col-span-2 ${fileCount > 1 ? 'hidden' : ''}">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Judul Dokumen <span class="font-normal text-slate-400">(otomatis terisi, boleh diubah)</span></label>
-                <input id="up-judul" type="text" placeholder="Otomatis: ASAS BIND KELAS VI TP. 2026-2027 SEMESTER 1" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none transition" />
-              </div>
-
-              <div>
+              <div class="sm:col-span-2">
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Kategori Arsip *</label>
                 <select id="up-kategori" required class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
                   ${state.categories.map(c => `<option value="${escapeHtml(c.id)}" ${state.preselectedUploadCategory === c.id ? 'selected' : ''}>${escapeHtml(c.nama)}</option>`).join('')}
                 </select>
               </div>
 
-              <div id="single-jenis-wrap" class="${fileCount > 1 ? 'hidden' : ''}">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Jenis / Sub-Dokumen</label>
-                <select id="up-jenis" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
-                  <option value="">-- Tidak Ada / Umum --</option>
-                  ${getSubDocOptionsForCategory(state.preselectedUploadCategory || state.categories[0]?.id).map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
-                </select>
-              </div>
-
               <!-- Petunjuk Dokumen Berdasarkan Kategori -->
               <div id="upload-category-guide" class="sm:col-span-2"></div>
 
-              <div id="single-mapel-wrap" class="${fileCount > 1 ? 'hidden' : ''}">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Mata Pelajaran / Bidang <span class="font-normal text-slate-400">(opsional)</span></label>
-                <select id="up-mapel" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
-                  <option value="">-- Tanpa Mapel / Umum --</option>
-                  ${mapelOptions.map(m => `<option value="${escapeHtml(m)}" ${mapelOptions.length === 1 ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-                </select>
-                ${assignedMapel ? `<p class="text-[10px] text-emerald-600 font-medium mt-1">Ditampilkan sesuai mapel yang Anda ampu (${assignedMapel.length} mapel).</p>` : ''}
-              </div>
-
-              <div id="single-kelas-wrap" class="${fileCount > 1 ? 'hidden' : ''}">
-                <label class="block text-xs font-bold text-slate-700 mb-1.5">Kelas / Fase <span class="font-normal text-slate-400">(opsional — kosongkan jika gabungan)</span></label>
-                <select id="up-kelas" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none">
-                  <option value="">-- Tanpa Kelas / Gabungan --</option>
-                  ${kelasOptions.map(k => `<option value="${escapeHtml(k)}" ${kelasOptions.length === 1 ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-                </select>
-                ${assignedKelas ? `<p class="text-[10px] text-sky-600 font-medium mt-1">Ditampilkan sesuai kelas yang Anda ampu (${assignedKelas.join(', ')}).</p>` : ''}
+              <div id="single-judul-wrap" class="sm:col-span-2 ${fileCount > 1 ? 'hidden' : ''}">
+                <label class="block text-xs font-bold text-slate-700 mb-1.5">Judul Dokumen <span class="font-normal text-slate-400">(opsional — otomatis pakai nama file jika dikosongkan)</span></label>
+                <input id="up-judul" type="text" placeholder="Contoh: Modul Ajar Matematika Kelas 6" class="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-medium focus:bg-white focus:border-blue-500 outline-none transition" />
               </div>
 
               <div>
@@ -1696,15 +1496,8 @@
                 </select>
               </div>
 
-              <!-- Antrean Multi-File (muncul jika dipilih >= 1 file) -->
+              <!-- Antrean File (muncul jika dipilih >= 1 file) -->
               <div id="upload-queue-container" class="sm:col-span-2 ${fileCount === 0 ? 'hidden' : ''}"></div>
-
-              <div id="single-preview-wrap" class="sm:col-span-2 p-4 rounded-2xl bg-emerald-50/70 border border-emerald-100 ${fileCount > 1 ? 'hidden' : ''}">
-                <div class="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 mb-1">
-                  <i data-lucide="file-check-2" class="w-3.5 h-3.5"></i> Nama File Otomatis di Google Drive
-                </div>
-                <div id="up-filename-preview" class="text-xs font-extrabold text-slate-800 break-all">-</div>
-              </div>
 
               <div class="sm:col-span-2">
                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Keterangan Singkat</label>
@@ -1734,77 +1527,8 @@
       `;
     }
 
-    // --- Penamaan File Otomatis di Google Drive ---
-    // Format: [JENIS] [SINGKATAN MAPEL] KELAS [ROMAWI] TP. [2026-2027] SEMESTER [1/2]
-    function getJenisSoalList() {
-      return Array.isArray(state.settings.daftar_jenis_soal)
-        ? state.settings.daftar_jenis_soal
-        : [...DEFAULT_SETTINGS.daftar_jenis_soal];
-    }
-
-    function getMapelAbbrMap() {
-      const saved = state.settings.singkatan_mapel;
-      return { ...DEFAULT_SETTINGS.singkatan_mapel, ...(saved && typeof saved === 'object' ? saved : {}) };
-    }
-
-    function autoAbbreviate(name) {
-      const words = String(name || '').replace(/[^A-Za-z0-9\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
-      if (!words.length) return '';
-      if (words.length === 1) return words[0].toUpperCase();
-      return words.map(w => w[0]).join('').toUpperCase();
-    }
-
-    function getMapelAbbr(mapel) {
-      if (!mapel || mapel === '-') return '';
-      const map = getMapelAbbrMap();
-      return String(map[mapel] || autoAbbreviate(mapel)).toUpperCase();
-    }
-
-    function toRoman(num) {
-      const n = Number(num);
-      if (!n || n < 1 || n > 3999) return String(num);
-      const table = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
-      let res = '';
-      let rest = n;
-      for (const [val, sym] of table) {
-        while (rest >= val) { res += sym; rest -= val; }
-      }
-      return res;
-    }
-
-    function formatKelasForFile(kelas) {
-      const raw = String(kelas || '').trim();
-      if (!raw || raw === '-') return '';
-      const m = raw.match(/(\d+)\s*([A-Za-z]?)\b/);
-      if (m) return `KELAS ${toRoman(m[1])}${(m[2] || '').toUpperCase()}`;
-      const cleaned = raw.replace(/^kelas\s*/i, '').trim().toUpperCase();
-      return cleaned ? `KELAS ${cleaned}` : '';
-    }
-
-    function getFileExtension(fileName) {
-      const match = String(fileName || '').match(/\.[A-Za-z0-9]{1,6}$/);
-      return match ? match[0].toLowerCase() : '';
-    }
-
-    function buildStandardFileName({ kategoriId, jenis, mapel, kelas, tahun, semester }) {
-      const cat = state.categories.find(c => c.id === kategoriId);
-      const isBankSoal = cat && (cat.id === 'cat_bank_soal' || String(cat.nama || '').toLowerCase() === 'bank soal');
-      const parts = [];
-      if (cat && !isBankSoal) parts.push(String(cat.nama).toUpperCase());
-      if (jenis) parts.push(String(jenis).toUpperCase());
-      const abbr = getMapelAbbr(mapel);
-      if (abbr) parts.push(abbr);
-      const kelasPart = formatKelasForFile(kelas);
-      if (kelasPart) parts.push(kelasPart);
-      if (tahun) parts.push(`TP. ${String(tahun).replace(/\s*\/\s*/g, '-')}`);
-      if (semester) {
-        const s = String(semester).toLowerCase();
-        parts.push(`SEMESTER ${s === 'ganjil' ? '1' : s === 'genap' ? '2' : String(semester).toUpperCase()}`);
-      }
-      return parts.join(' ')
-        .replace(/[\\/:*?"<>|&]/g, '-')
-        .replace(/\s+/g, ' ')
-        .trim() || 'DOKUMEN';
+    function stripFileExtension(fileName) {
+      return String(fileName || '').replace(/\.[A-Za-z0-9]{1,6}$/, '').trim() || String(fileName || 'Dokumen');
     }
 
     function fileToBase64(file) {
@@ -1825,10 +1549,6 @@
 
       const judulInput = document.getElementById('up-judul')?.value.trim();
       const kategoriId = document.getElementById('up-kategori')?.value;
-      const jenisSoal = document.getElementById('up-jenis')?.value || '';
-      const singleMapel = document.getElementById('up-mapel')?.value.trim() || '';
-      const singleKelas = document.getElementById('up-kelas')?.value.trim() || '';
-      const visibilitas = 'privat';
       const tahun = document.getElementById('up-tahun')?.value.trim() || state.settings.tahun_pelajaran_aktif;
       const semester = document.getElementById('up-semester')?.value || state.settings.semester_aktif;
       const deskripsi = document.getElementById('up-deskripsi')?.value.trim() || '';
@@ -1847,38 +1567,18 @@
         return;
       }
 
-      // Bangun daftar tugas upload (1 file / tautan manual ATAU banyak file sekaligus)
+      // Bangun daftar tugas upload (1 file / tautan manual ATAU banyak file sekaligus, pakai nama file asli)
       let uploadJobs = [];
       if (isMulti) {
-        for (let i = 0; i < state.selectedFiles.length; i++) {
-          const item = state.selectedFiles[i];
-          const itemJenis = item.jenis || '';
-          const itemMapel = item.mapel || '-';
-          const itemKelas = item.kelas || '-';
-          const baseName = buildStandardFileName({
-            kategoriId,
-            jenis: itemJenis,
-            mapel: itemMapel,
-            kelas: itemKelas,
-            tahun,
-            semester
-          });
-          uploadJobs.push({
-            uid: item.uid,
-            file: item.file,
-            jenis: itemJenis,
-            mapel: itemMapel,
-            kelas: itemKelas,
-            judul: baseName,
-            fileName: `${baseName}${getFileExtension(item.file.name)}`
-          });
-        }
+        uploadJobs = state.selectedFiles.map(item => ({
+          uid: item.uid,
+          file: item.file,
+          judul: stripFileExtension(item.file.name),
+          fileName: item.file.name
+        }));
       } else {
         const oneFile = state.selectedFiles[0]?.file || null;
-        const mapel = singleMapel || '-';
-        const kelas = singleKelas || '-';
-        const standardBaseName = buildStandardFileName({ kategoriId, jenis: jenisSoal, mapel, kelas, tahun, semester });
-        const judul = judulInput || standardBaseName;
+        const judul = judulInput || (oneFile ? stripFileExtension(oneFile.name) : '');
         if (!judul) {
           showToast('Judul dokumen wajib diisi.', 'warning');
           return;
@@ -1886,11 +1586,8 @@
         uploadJobs.push({
           uid: state.selectedFiles[0]?.uid || 'single',
           file: oneFile,
-          jenis: jenisSoal,
-          mapel,
-          kelas,
           judul,
-          fileName: oneFile ? `${standardBaseName}${getFileExtension(oneFile.name)}` : `${standardBaseName}.pdf`
+          fileName: oneFile ? oneFile.name : `${judul}.pdf`
         });
       }
 
@@ -1925,7 +1622,6 @@
           try {
             let driveUrl = manualUrl || 'https://drive.google.com/';
             let driveFileId = 'manual_' + Date.now() + '_' + i;
-            const originalFileName = job.file ? job.file.name : '';
             const mimeType = job.file ? (job.file.type || 'application/octet-stream') : 'application/pdf';
             const fileSize = job.file ? job.file.size : 0;
 
@@ -1960,19 +1656,15 @@
               judul: job.judul,
               kategori_id: kategoriId,
               kategori_nama: catObj.nama,
-              kelas: job.kelas,
-              mapel: job.mapel,
               tahun_pelajaran: tahun,
               semester,
               deskripsi,
               nama_file: job.fileName,
-              nama_file_asli: originalFileName,
-              jenis_soal: job.jenis || '',
               tipe_file: mimeType,
               ukuran_file: fileSize,
               drive_file_id: driveFileId,
               drive_url: driveUrl,
-              visibilitas,
+              visibilitas: 'privat',
               uploader_id: state.session.id,
               uploader_nama: state.session.nama,
               created_at_ms: Date.now()
@@ -2067,26 +1759,9 @@
       return result;
     }
 
-    function romanToInt(str) {
-      const map = { I: 1, V: 5, X: 10, L: 50, C: 100 };
-      const s = String(str || '').toUpperCase();
-      let total = 0;
-      for (let i = 0; i < s.length; i++) {
-        const cur = map[s[i]] || 0;
-        const next = map[s[i + 1]] || 0;
-        if (!cur) return null;
-        total += cur < next ? -cur : cur;
-      }
-      return total || null;
-    }
-
-    function escapeRegex(str) {
-      return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    }
-
     function parseDriveFileMetadata(driveFile) {
       const fileName = String(driveFile.fileName || 'Dokumen').trim();
-      const baseName = fileName.replace(/\.[A-Za-z0-9]{1,6}$/, '').trim() || fileName;
+      const baseName = stripFileExtension(fileName);
       const pathParts = Array.isArray(driveFile.pathParts) ? driveFile.pathParts.map(p => String(p || '').trim()).filter(Boolean) : [];
       const normText = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -2106,17 +1781,7 @@
         if (mName) tahun = `${mName[1]}/${mName[2]}`;
       }
 
-      // 2. Jenis Penilaian / Soal (ASAS, ASAT, ASTS, UM, dll.)
-      const jenisList = getJenisSoalList();
-      let jenisSoal = '';
-      for (const j of jenisList) {
-        if (new RegExp(`\\b${escapeRegex(j)}\\b`, 'i').test(baseName)) {
-          jenisSoal = j;
-          break;
-        }
-      }
-
-      // 3. Kategori (dari folder kategori atau awalan nama file)
+      // 2. Kategori (dari folder kategori atau awalan nama file)
       let matchedCat = null;
       let catPartIdx = -1;
       for (let i = 0; i < pathParts.length; i++) {
@@ -2138,14 +1803,11 @@
         const baseUpper = baseName.toUpperCase();
         matchedCat = state.categories.find(c => baseUpper.startsWith(String(c.nama || '').toUpperCase()));
       }
-      if (!matchedCat && jenisSoal) {
-        matchedCat = state.categories.find(c => c.id === 'cat_bank_soal' || String(c.nama || '').toLowerCase() === 'bank soal');
-      }
       if (!matchedCat) {
         matchedCat = state.categories[0] || { id: 'cat_lainnya', nama: 'Lainnya' };
       }
 
-      // 4. Guru / Uploader (cocokkan folder nama guru dengan daftar guru di SI-ARSIP)
+      // 3. Guru / Uploader (cocokkan folder nama guru dengan daftar guru di SI-ARSIP)
       let uploaderId = state.session?.id || 'admin';
       let uploaderNama = state.session?.nama || 'Administrator Sekolah';
       const remainingParts = pathParts.filter((_, idx) => idx !== yearPartIdx && idx !== catPartIdx);
@@ -2174,41 +1836,7 @@
         uploaderNama = folderGuru;
       }
 
-      // 5. Mata Pelajaran (cocokkan nama mapel penuh atau singkatan mapel di nama file)
-      const allMapel = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel;
-      const mapelCandidates = [];
-      allMapel.forEach(m => {
-        mapelCandidates.push({ token: m, mapel: m });
-        const abbr = getMapelAbbr(m);
-        if (abbr && abbr.toLowerCase() !== m.toLowerCase()) {
-          mapelCandidates.push({ token: abbr, mapel: m });
-        }
-      });
-      mapelCandidates.sort((a, b) => b.token.length - a.token.length);
-      let mapel = '-';
-      for (const cand of mapelCandidates) {
-        if (new RegExp(`(^|[^A-Za-z0-9])${escapeRegex(cand.token)}([^A-Za-z0-9]|$)`, 'i').test(baseName)) {
-          mapel = cand.mapel;
-          break;
-        }
-      }
-
-      // 6. Kelas (cocokkan KELAS VI / KELAS 6 / KLS 5A)
-      const allKelas = Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas;
-      let kelas = '-';
-      const kelasMatch = baseName.match(/\b(?:kelas|kls)\.?\s*(XII|XI|X|IX|VIII|VII|VI|IV|V|III|II|I|\d+)\s*([A-Za-z]?)\b/i);
-      if (kelasMatch) {
-        const numPart = /^\d+$/.test(kelasMatch[1]) ? Number(kelasMatch[1]) : romanToInt(kelasMatch[1]);
-        const letter = (kelasMatch[2] || '').toUpperCase();
-        if (numPart) {
-          const exactLabel = `Kelas ${numPart}${letter}`;
-          const matchedKelas = allKelas.find(k => k.toLowerCase() === exactLabel.toLowerCase())
-            || allKelas.find(k => k.toLowerCase() === `kelas ${numPart}`);
-          kelas = matchedKelas || exactLabel;
-        }
-      }
-
-      // 7. Semester
+      // 4. Semester
       let semester = state.settings.semester_aktif;
       if (/\b(?:semester|smt)\.?\s*(1|ganjil)\b|\bganjil\b/i.test(baseName)) {
         semester = 'Ganjil';
@@ -2220,14 +1848,10 @@
         judul: baseName,
         kategori_id: matchedCat.id,
         kategori_nama: matchedCat.nama,
-        kelas,
-        mapel,
         tahun_pelajaran: tahun,
         semester,
         deskripsi: pathParts.length ? `Disinkronkan dari Google Drive (${pathParts.join(' / ')})` : 'Disinkronkan dari Google Drive',
         nama_file: fileName,
-        nama_file_asli: fileName,
-        jenis_soal: jenisSoal,
         tipe_file: driveFile.mimeType || 'application/octet-stream',
         ukuran_file: Number(driveFile.fileSize) || 0,
         drive_file_id: driveFile.fileId,
@@ -2573,9 +2197,8 @@ function jsonResponse(obj) {
               <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
 
               <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
-                <span class="px-2.5 py-1 rounded-xl bg-slate-50">Mapel: <b>${escapeHtml(a.mapel || '-')}</b></span>
-                <span class="px-2.5 py-1 rounded-xl bg-slate-50">Kelas: <b>${escapeHtml(a.kelas || '-')}</b></span>
                 <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
+                ${a.nama_file ? `<span class="px-2.5 py-1 rounded-xl bg-slate-50 truncate max-w-[220px]" title="${escapeHtml(a.nama_file)}">${escapeHtml(a.nama_file)}</span>` : ''}
               </div>
             </div>
 
@@ -2638,7 +2261,7 @@ function jsonResponse(obj) {
           <div class="bg-white rounded-3xl p-4 shadow-soft border border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div class="${onlyMine ? 'sm:col-span-6' : 'sm:col-span-4'} relative">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2"></i>
-              <input id="explore-search" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="Cari judul, mapel, kelas, atau guru..." class="w-full pl-11 pr-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
+              <input id="explore-search" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="Cari judul dokumen, kategori, atau guru..." class="w-full pl-11 pr-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
             </div>
             ${!onlyMine ? `
               <div class="sm:col-span-3">
@@ -2805,7 +2428,7 @@ function jsonResponse(obj) {
                           <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 text-xs">
                             <div class="min-w-0">
                               <div class="font-bold text-slate-800 truncate">${escapeHtml(d.judul)}</div>
-                              <div class="text-[10px] text-slate-400">${escapeHtml(d.mapel || '-')} • ${escapeHtml(d.kelas || '-')}</div>
+                              <div class="text-[10px] text-slate-400">${formatDate(d.created_at || d.created_at_ms)} • ${formatBytes(d.ukuran_file)}</div>
                             </div>
                             <a href="${escapeHtml(d.drive_url)}" target="_blank" rel="noopener" class="shrink-0 px-2.5 py-1 rounded-full bg-white hover:bg-blue-600 text-blue-600 hover:text-white border border-slate-200 text-[10px] font-bold transition">
                               Drive
@@ -2833,49 +2456,28 @@ function jsonResponse(obj) {
     }
 
     // =========================================================================
-    // 12C. HALAMAN KHUSUS GURU: ARSIP PER FOLDER (KATEGORI / MAPEL / KELAS)
+    // 12C. HALAMAN KHUSUS GURU: ARSIP PER FOLDER (BERDASARKAN KATEGORI)
     // =========================================================================
     function renderFoldersPage() {
       const myArchives = state.archives.filter(a => a.uploader_id === state.session?.id);
-      const groupBy = state.folderGroupBy || 'category';
 
       const folderMap = new Map();
-      if (groupBy === 'category') {
-        state.categories.forEach(c => {
-          folderMap.set(c.id, {
-            key: c.id,
-            label: c.nama,
-            icon: c.ikon || 'folder',
-            color: c.warna_pastel || 'sky',
-            docs: []
-          });
+      state.categories.forEach(c => {
+        folderMap.set(c.id, {
+          key: c.id,
+          label: c.nama,
+          icon: c.ikon || 'folder',
+          color: c.warna_pastel || 'sky',
+          docs: []
         });
-        myArchives.forEach(a => {
-          const key = a.kategori_id || 'lainnya';
-          if (!folderMap.has(key)) {
-            folderMap.set(key, { key, label: a.kategori_nama || 'Lainnya', icon: 'folder', color: 'sky', docs: [] });
-          }
-          folderMap.get(key).docs.push(a);
-        });
-      } else if (groupBy === 'mapel') {
-        const colors = ['emerald', 'sky', 'violet', 'amber', 'rose'];
-        myArchives.forEach(a => {
-          const label = (a.mapel && a.mapel !== '-') ? a.mapel : 'Tanpa Mapel';
-          if (!folderMap.has(label)) {
-            folderMap.set(label, { key: label, label, icon: 'book-open', color: colors[folderMap.size % colors.length], docs: [] });
-          }
-          folderMap.get(label).docs.push(a);
-        });
-      } else {
-        const colors = ['sky', 'violet', 'emerald', 'amber', 'rose'];
-        myArchives.forEach(a => {
-          const label = (a.kelas && a.kelas !== '-') ? a.kelas : 'Tanpa Kelas';
-          if (!folderMap.has(label)) {
-            folderMap.set(label, { key: label, label, icon: 'graduation-cap', color: colors[folderMap.size % colors.length], docs: [] });
-          }
-          folderMap.get(label).docs.push(a);
-        });
-      }
+      });
+      myArchives.forEach(a => {
+        const key = a.kategori_id || 'lainnya';
+        if (!folderMap.has(key)) {
+          folderMap.set(key, { key, label: a.kategori_nama || 'Lainnya', icon: 'folder', color: 'sky', docs: [] });
+        }
+        folderMap.get(key).docs.push(a);
+      });
 
       const folders = Array.from(folderMap.values());
       const activeFolder = state.activeFolderKey ? folderMap.get(state.activeFolderKey) : null;
@@ -2885,18 +2487,11 @@ function jsonResponse(obj) {
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight">Arsip Per Folder</h1>
-              <p class="text-xs text-slate-500 mt-1">Kelompokkan dokumen Anda secara otomatis seperti tampilan folder Google Drive.</p>
+              <p class="text-xs text-slate-500 mt-1">Dokumen Anda tersusun per folder kategori sesuai struktur Google Drive.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="inline-flex p-1 rounded-full bg-white border border-slate-200 shadow-soft text-xs font-bold">
-                <button data-folder-group="category" type="button" class="btn-folder-group px-3.5 py-1.5 rounded-full transition ${groupBy === 'category' ? 'bg-[#1D74F5] text-white' : 'text-slate-500 hover:text-slate-900'}">Kategori</button>
-                <button data-folder-group="mapel" type="button" class="btn-folder-group px-3.5 py-1.5 rounded-full transition ${groupBy === 'mapel' ? 'bg-[#1D74F5] text-white' : 'text-slate-500 hover:text-slate-900'}">Mapel</button>
-                <button data-folder-group="kelas" type="button" class="btn-folder-group px-3.5 py-1.5 rounded-full transition ${groupBy === 'kelas' ? 'bg-[#1D74F5] text-white' : 'text-slate-500 hover:text-slate-900'}">Kelas</button>
-              </div>
-              <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
-              </button>
-            </div>
+            <button data-nav="upload" class="nav-btn inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold shadow-glass transition">
+              <i data-lucide="plus" class="w-4 h-4"></i> Upload Arsip
+            </button>
           </div>
 
           ${activeFolder ? `
@@ -2911,11 +2506,9 @@ function jsonResponse(obj) {
                   <span class="text-slate-900">${escapeHtml(activeFolder.label)}</span>
                   <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px]">${activeFolder.docs.length} file</span>
                 </div>
-                ${groupBy === 'category' ? `
-                  <button data-upload-cat="${escapeHtml(activeFolder.key)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-bold transition">
-                    <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Upload ke Folder Ini
-                  </button>
-                ` : ''}
+                <button data-upload-cat="${escapeHtml(activeFolder.key)}" type="button" class="btn-upload-from-checklist inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-600 text-blue-700 hover:text-white text-xs font-bold transition">
+                  <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Upload ke Folder Ini
+                </button>
               </div>
 
               ${activeFolder.docs.length === 0 ? `
@@ -2937,8 +2530,6 @@ function jsonResponse(obj) {
                         <h3 class="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2">${escapeHtml(a.judul)}</h3>
                         <p class="text-xs text-slate-500 mt-1.5 line-clamp-2">${escapeHtml(a.deskripsi || 'Tidak ada keterangan tambahan.')}</p>
                         <div class="mt-3.5 flex flex-wrap gap-2 text-[11px] font-medium text-slate-500">
-                          <span class="px-2.5 py-1 rounded-xl bg-slate-50">Mapel: <b>${escapeHtml(a.mapel || '-')}</b></span>
-                          <span class="px-2.5 py-1 rounded-xl bg-slate-50">Kelas: <b>${escapeHtml(a.kelas || '-')}</b></span>
                           <span class="px-2.5 py-1 rounded-xl bg-slate-50">TA ${escapeHtml(a.tahun_pelajaran)} (${escapeHtml(a.semester)})</span>
                         </div>
                       </div>
@@ -3034,36 +2625,17 @@ function jsonResponse(obj) {
                     <th class="py-3.5 px-5">Username / NIP</th>
                     <th class="py-3.5 px-5">Kata Sandi</th>
                     <th class="py-3.5 px-5">Jabatan</th>
-                    <th class="py-3.5 px-5">Kelas & Mapel Diampu</th>
                     <th class="py-3.5 px-5">Status</th>
                     <th class="py-3.5 px-5 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-xs">
-                  ${state.teachers.length ? state.teachers.map(t => {
-        const kelasList = Array.isArray(t.kelas_ampu) ? t.kelas_ampu : [];
-        const mapelList = Array.isArray(t.mapel_ampu) ? t.mapel_ampu : [];
-        const isWali = t.tipe_guru === 'wali_kelas';
-        return `
+                  ${state.teachers.length ? state.teachers.map(t => `
                     <tr class="hover:bg-slate-50/70 transition">
                       <td class="py-3.5 px-5 font-bold text-slate-900">${escapeHtml(t.nama_lengkap)}</td>
                       <td class="py-3.5 px-5 font-mono text-indigo-600 font-semibold">${escapeHtml(t.username)}</td>
                       <td class="py-3.5 px-5 font-mono text-slate-500">${escapeHtml(t.password)}</td>
                       <td class="py-3.5 px-5 text-slate-600">${escapeHtml(t.jabatan || '-')}</td>
-                      <td class="py-3.5 px-5 max-w-xs">
-                        <div class="flex flex-wrap items-center gap-1 mb-1">
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isWali ? 'bg-violet-50 text-violet-700' : 'bg-sky-50 text-sky-700'}">
-                            ${isWali ? 'Wali Kelas' : 'Guru Mapel'}
-                          </span>
-                          ${kelasList.length
-            ? kelasList.map(k => `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">${escapeHtml(k)}</span>`).join('')
-            : '<span class="text-[10px] text-slate-400 italic">Semua kelas</span>'
-          }
-                        </div>
-                        <div class="text-[11px] text-slate-500 truncate" title="${escapeHtml(mapelList.join(', ') || 'Semua mapel')}">
-                          ${mapelList.length ? escapeHtml(mapelList.join(', ')) : '<span class="text-slate-400 italic">Semua mapel</span>'}
-                        </div>
-                      </td>
                       <td class="py-3.5 px-5">
                         <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${t.status === 'aktif' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
                           ${t.status === 'aktif' ? 'Aktif' : 'Nonaktif'}
@@ -3077,10 +2649,9 @@ function jsonResponse(obj) {
                         <button data-delete-teacher="${escapeHtml(t.id)}" class="btn-delete-teacher px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white font-bold transition">Hapus</button>
                       </td>
                     </tr>
-                  `;
-      }).join('') : `
+                  `).join('') : `
                     <tr>
-                      <td colspan="7" class="py-12 px-5 text-center text-slate-400">
+                      <td colspan="6" class="py-12 px-5 text-center text-slate-400">
                         Belum ada data guru. Klik <strong>Tambah Guru</strong> atau <strong>Impor (.xlsx)</strong> untuk menambahkan.
                       </td>
                     </tr>
@@ -3094,12 +2665,6 @@ function jsonResponse(obj) {
     }
 
     function openTeacherFormModal(existing = null) {
-      const allKelas = Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas;
-      const allMapel = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel;
-      const selectedKelas = new Set(Array.isArray(existing?.kelas_ampu) ? existing.kelas_ampu : []);
-      const selectedMapel = new Set(Array.isArray(existing?.mapel_ampu) ? existing.mapel_ampu : []);
-      const tipeGuru = existing?.tipe_guru || 'wali_kelas';
-
       openModal(`
         <div class="flex items-center justify-between mb-5">
           <h3 class="text-base font-extrabold text-slate-900">${existing ? 'Edit Akun Guru' : 'Tambah Akun Guru Baru'}</h3>
@@ -3120,17 +2685,10 @@ function jsonResponse(obj) {
               <input id="tm-pass" type="text" required value="${escapeHtml(existing?.password || '123456')}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-slate-700 mb-1">Peran Mengajar</label>
-              <select id="tm-tipe" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500">
-                <option value="wali_kelas" ${tipeGuru === 'wali_kelas' ? 'selected' : ''}>Wali Kelas</option>
-                <option value="guru_mapel" ${tipeGuru === 'guru_mapel' ? 'selected' : ''}>Guru Mapel</option>
-              </select>
-            </div>
+          <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Jabatan</label>
-              <input id="tm-jabatan" type="text" value="${escapeHtml(existing?.jabatan || '')}" placeholder="Contoh: Wali Kelas 6" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
+              <input id="tm-jabatan" type="text" value="${escapeHtml(existing?.jabatan || '')}" placeholder="Contoh: Guru Kelas 6" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs outline-none focus:bg-white focus:border-blue-500" />
             </div>
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Status</label>
@@ -3140,85 +2698,23 @@ function jsonResponse(obj) {
               </select>
             </div>
           </div>
-
-          <!-- Kelas yang Diampu -->
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <label class="text-xs font-bold text-slate-700">Kelas yang Diampu <span class="font-normal text-slate-400">(otomatis memfilter dropdown upload)</span></label>
-              <div class="flex items-center gap-2 text-[11px] font-bold">
-                <button type="button" id="tm-kelas-all" class="text-blue-600 hover:underline">Pilih Semua</button>
-                <button type="button" id="tm-kelas-clear" class="text-slate-400 hover:text-slate-600">Kosongkan</button>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2">
-              ${allKelas.map(k => `
-                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer hover:border-blue-400 transition">
-                  <input type="checkbox" name="tm-kelas-cb" value="${escapeHtml(k)}" ${selectedKelas.has(k) ? 'checked' : ''} class="rounded text-blue-600 focus:ring-blue-500" />
-                  <span>${escapeHtml(k)}</span>
-                </label>
-              `).join('')}
-            </div>
-          </div>
-
-          <!-- Mata Pelajaran yang Diampu -->
-          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <label class="text-xs font-bold text-slate-700">Mata Pelajaran yang Diampu <span class="font-normal text-slate-400">(otomatis memfilter dropdown upload)</span></label>
-              <div class="flex items-center gap-2 text-[11px] font-bold">
-                <button type="button" id="tm-mapel-all" class="text-emerald-600 hover:underline">Pilih Semua</button>
-                <button type="button" id="tm-mapel-clear" class="text-slate-400 hover:text-slate-600">Kosongkan</button>
-              </div>
-            </div>
-            <div class="flex flex-wrap gap-2 max-h-40 overflow-y-auto pr-1">
-              ${allMapel.map(m => `
-                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer hover:border-emerald-400 transition">
-                  <input type="checkbox" name="tm-mapel-cb" value="${escapeHtml(m)}" ${selectedMapel.has(m) ? 'checked' : ''} class="rounded text-emerald-600 focus:ring-emerald-500" />
-                  <span>${escapeHtml(m)}</span>
-                </label>
-              `).join('')}
-            </div>
-          </div>
-
           <div class="flex justify-end gap-2 pt-3">
             <button type="button" id="cancel-teacher-modal" class="px-4 py-2.5 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">Batal</button>
             <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold">Simpan Data</button>
           </div>
         </form>
-      `, 'max-w-2xl');
+      `);
 
       document.getElementById('close-teacher-modal')?.addEventListener('click', closeModal);
       document.getElementById('cancel-teacher-modal')?.addEventListener('click', closeModal);
-      document.getElementById('tm-kelas-all')?.addEventListener('click', () => {
-        document.querySelectorAll('input[name="tm-kelas-cb"]').forEach(cb => { cb.checked = true; });
-      });
-      document.getElementById('tm-kelas-clear')?.addEventListener('click', () => {
-        document.querySelectorAll('input[name="tm-kelas-cb"]').forEach(cb => { cb.checked = false; });
-      });
-      document.getElementById('tm-mapel-all')?.addEventListener('click', () => {
-        document.querySelectorAll('input[name="tm-mapel-cb"]').forEach(cb => { cb.checked = true; });
-      });
-      document.getElementById('tm-mapel-clear')?.addEventListener('click', () => {
-        document.querySelectorAll('input[name="tm-mapel-cb"]').forEach(cb => { cb.checked = false; });
-      });
 
       document.getElementById('teacher-modal-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const kelasAmpu = Array.from(document.querySelectorAll('input[name="tm-kelas-cb"]:checked')).map(cb => cb.value);
-        const mapelAmpu = Array.from(document.querySelectorAll('input[name="tm-mapel-cb"]:checked')).map(cb => cb.value);
-        const tipe = document.getElementById('tm-tipe').value;
-        const summaryParts = [];
-        if (kelasAmpu.length) summaryParts.push(kelasAmpu.join(', '));
-        if (mapelAmpu.length) summaryParts.push(mapelAmpu.join(', '));
-
         const payload = {
           nama_lengkap: document.getElementById('tm-nama').value.trim(),
           username: document.getElementById('tm-user').value.trim().toLowerCase(),
           password: document.getElementById('tm-pass').value.trim(),
-          tipe_guru: tipe,
-          jabatan: document.getElementById('tm-jabatan').value.trim() || (tipe === 'wali_kelas' ? 'Wali Kelas' : 'Guru Mapel'),
-          kelas_ampu: kelasAmpu,
-          mapel_ampu: mapelAmpu,
-          mapel_kelas: summaryParts.join(' • ') || '-',
+          jabatan: document.getElementById('tm-jabatan').value.trim() || 'Guru',
           status: document.getElementById('tm-status').value
         };
         try {
@@ -3795,100 +3291,6 @@ function jsonResponse(obj) {
               </div>
             </div>
           </div>
-
-          <!-- Manajemen Mata Pelajaran (Dropdown Upload Guru) -->
-          <div class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
-            <h2 class="text-lg font-extrabold text-slate-900 mb-1">Mata Pelajaran (Mapel)</h2>
-            <p class="text-xs text-slate-500 mb-4">Daftar pilihan dropdown Mata Pelajaran beserta <b>singkatan</b> untuk penamaan file otomatis di Drive.</p>
-
-            <form id="add-mapel-form" class="flex gap-2 mb-5">
-              <input id="new-mapel-name" type="text" required placeholder="Nama mapel, cth: Bahasa Daerah" class="flex-1 min-w-0 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
-              <input id="new-mapel-abbr" type="text" placeholder="Singkatan" maxlength="12" class="w-24 px-3 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold uppercase outline-none focus:bg-white focus:border-blue-500" />
-              <button type="submit" class="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">Tambah</button>
-            </form>
-
-            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-              ${(Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).length
-          ? (Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel).map((m, idx) => `
-                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <i data-lucide="book-open" class="w-4 h-4 text-emerald-600 shrink-0"></i>
-                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(m)}</span>
-                      <span class="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold font-mono" title="Singkatan untuk nama file Drive">${escapeHtml(getMapelAbbr(m))}</span>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button data-edit-mapel-abbr="${idx}" type="button" title="Ubah Singkatan" class="btn-edit-mapel-abbr p-1.5 rounded-full text-slate-400 hover:text-blue-600 hover:bg-blue-50 transition">
-                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                      </button>
-                      <button data-delete-mapel="${idx}" type="button" class="btn-delete-mapel p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                      </button>
-                    </div>
-                  </div>
-                `).join('')
-          : `<div class="text-xs text-slate-400 text-center py-6">Belum ada mata pelajaran. Tambahkan di atas.</div>`
-        }
-            </div>
-          </div>
-
-          <!-- Manajemen Kelas / Fase (Dropdown Upload Guru) -->
-          <div class="lg:col-span-6 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
-            <h2 class="text-lg font-extrabold text-slate-900 mb-1">Daftar Kelas / Fase</h2>
-            <p class="text-xs text-slate-500 mb-4">Daftar pilihan dropdown Kelas pada form Upload Arsip guru.</p>
-
-            <form id="add-kelas-form" class="flex gap-2 mb-5">
-              <input id="new-kelas-name" type="text" required placeholder="Contoh: Kelas 1A / Kelas VI..." class="flex-1 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-medium outline-none focus:bg-white focus:border-blue-500" />
-              <button type="submit" class="px-4 py-2.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0">Tambah</button>
-            </form>
-
-            <div class="space-y-2 max-h-80 overflow-y-auto pr-1">
-              ${(Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).length
-          ? (Array.isArray(state.settings.daftar_kelas) ? state.settings.daftar_kelas : DEFAULT_SETTINGS.daftar_kelas).map((k, idx) => `
-                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-100">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                      <i data-lucide="graduation-cap" class="w-4 h-4 text-sky-600 shrink-0"></i>
-                      <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(k)}</span>
-                    </div>
-                    <button data-delete-kelas="${idx}" type="button" class="btn-delete-kelas p-1.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    </button>
-                  </div>
-                `).join('')
-          : `<div class="text-xs text-slate-400 text-center py-6">Belum ada daftar kelas. Tambahkan di atas.</div>`
-        }
-            </div>
-          </div>
-
-          <!-- Manajemen Jenis Penilaian / Soal (Penamaan File Otomatis) -->
-          <div class="lg:col-span-12 bg-white rounded-3xl p-6 shadow-soft border border-slate-100">
-            <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
-              <div class="md:max-w-md">
-                <h2 class="text-lg font-extrabold text-slate-900 mb-1">Jenis Penilaian / Soal</h2>
-                <p class="text-xs text-slate-500">Dipakai sebagai awalan nama file otomatis di Google Drive.</p>
-                <div class="mt-3 p-3 rounded-2xl bg-slate-50 border border-slate-100 text-[11px] text-slate-600 leading-relaxed">
-                  <div class="font-bold text-slate-700 mb-0.5">Format nama file:</div>
-                  <code class="font-mono text-indigo-600">[JENIS] [SINGKATAN MAPEL] KELAS [ROMAWI] TP. [TAHUN] SEMESTER [1/2]</code>
-                  <div class="mt-1">Contoh: <b>ASAS BIND KELAS VI TP. 2026-2027 SEMESTER 1.pdf</b></div>
-                </div>
-              </div>
-              <div class="flex-1 md:max-w-lg">
-                <form id="add-jenis-form" class="flex gap-2 mb-4">
-                  <input id="new-jenis-name" type="text" required maxlength="20" placeholder="Contoh: PTS / SUMATIF / PH..." class="flex-1 px-4 py-2.5 rounded-full bg-slate-50 border border-slate-200 text-xs font-bold uppercase outline-none focus:bg-white focus:border-blue-500" />
-                  <button type="submit" class="px-4 py-2.5 rounded-full bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold shrink-0">Tambah</button>
-                </form>
-                <div class="flex flex-wrap gap-2">
-                  ${getJenisSoalList().length ? getJenisSoalList().map((j, idx) => `
-                    <span class="inline-flex items-center gap-1.5 pl-3.5 pr-1.5 py-1.5 rounded-full bg-violet-50 border border-violet-100 text-xs font-extrabold text-violet-700">
-                      ${escapeHtml(j)}
-                      <button data-delete-jenis="${idx}" type="button" class="btn-delete-jenis p-1 rounded-full text-violet-400 hover:text-rose-600 hover:bg-white transition" title="Hapus">
-                        <i data-lucide="x" class="w-3 h-3"></i>
-                      </button>
-                    </span>
-                  `).join('') : '<div class="text-xs text-slate-400">Belum ada jenis penilaian.</div>'}
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       `;
     }
@@ -4027,7 +3429,6 @@ function jsonResponse(obj) {
             state.filterCategory = catId;
             state.activePage = 'explore';
           } else {
-            state.folderGroupBy = 'category';
             state.activeFolderKey = catId !== 'all' ? catId : null;
             state.activePage = 'folders';
           }
@@ -4043,13 +3444,6 @@ function jsonResponse(obj) {
           renderApp();
         });
       });
-      document.querySelectorAll('.btn-folder-group').forEach(btn => {
-        btn.addEventListener('click', () => {
-          state.folderGroupBy = btn.getAttribute('data-folder-group') || 'category';
-          state.activeFolderKey = null;
-          renderApp();
-        });
-      });
       document.querySelectorAll('.btn-open-folder').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeFolderKey = btn.getAttribute('data-open-folder') || null;
@@ -4061,57 +3455,16 @@ function jsonResponse(obj) {
         renderApp();
       });
 
-      // Halaman Upload (Mendukung 1 File & Banyak File Sekaligus)
+      // Halaman Upload (Mendukung 1 File & Banyak File Sekaligus — pakai nama file asli)
       const fileInput = document.getElementById('file-upload-input');
       const dropzoneArea = document.getElementById('dropzone-area');
       const queueContainer = document.getElementById('upload-queue-container');
-      let judulTouched = false;
-
-      const getSharedUploadMeta = () => ({
-        kategoriId: document.getElementById('up-kategori')?.value,
-        jenis: document.getElementById('up-jenis')?.value || '',
-        tahun: document.getElementById('up-tahun')?.value || state.settings.tahun_pelajaran_aktif,
-        semester: document.getElementById('up-semester')?.value || state.settings.semester_aktif
-      });
-
-      const updateFileNamePreview = () => {
-        const shared = getSharedUploadMeta();
-        if (state.selectedFiles.length <= 1) {
-          const previewEl = document.getElementById('up-filename-preview');
-          const judulEl = document.getElementById('up-judul');
-          if (!previewEl) return;
-          const baseName = buildStandardFileName({
-            ...shared,
-            mapel: document.getElementById('up-mapel')?.value || '',
-            kelas: document.getElementById('up-kelas')?.value || ''
-          });
-          const ext = state.selectedFiles[0]?.file ? getFileExtension(state.selectedFiles[0].file.name) : '';
-          previewEl.textContent = baseName + ext;
-          if (judulEl && !judulTouched) judulEl.value = baseName;
-        } else {
-          state.selectedFiles.forEach(item => {
-            const el = document.querySelector(`[data-queue-preview="${item.uid}"]`);
-            if (el) {
-              const baseName = buildStandardFileName({
-                ...shared,
-                jenis: item.jenis || '',
-                mapel: item.mapel || '',
-                kelas: item.kelas || ''
-              });
-              el.textContent = baseName + getFileExtension(item.file.name);
-            }
-          });
-        }
-      };
 
       const refreshUploadQueueUI = () => {
         if (!queueContainer) return;
-        const { mapelOptions, kelasOptions } = getUploadOptionsForCurrentUser();
         const count = state.selectedFiles.length;
         const isMulti = count > 1;
-        const shared = getSharedUploadMeta();
 
-        // Update teks dropzone & tombol submit
         const nameEl = document.getElementById('file-selected-name');
         const metaEl = document.getElementById('file-selected-meta');
         const submitLabel = document.getElementById('btn-submit-upload-label');
@@ -4124,23 +3477,19 @@ function jsonResponse(obj) {
         }
         if (metaEl) {
           metaEl.textContent = count === 0
-            ? 'Bisa langsung pilih beberapa file soal (Ctrl+Klik / blok) sekaligus'
+            ? 'Nama file di Google Drive mengikuti nama file asli yang Anda unggah'
             : `Total ukuran: ${formatBytes(state.selectedFiles.reduce((s, it) => s + (it.file.size || 0), 0))}`;
         }
         if (submitLabel) {
           submitLabel.textContent = isMulti ? `Simpan & Upload ${count} File` : 'Simpan & Upload Arsip';
         }
 
-        // Toggle field single-file vs multi-file
-        ['single-judul-wrap', 'single-jenis-wrap', 'single-mapel-wrap', 'single-kelas-wrap', 'single-preview-wrap'].forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.classList.toggle('hidden', isMulti);
-        });
+        const singleJudulWrap = document.getElementById('single-judul-wrap');
+        if (singleJudulWrap) singleJudulWrap.classList.toggle('hidden', isMulti);
 
         if (count === 0) {
           queueContainer.classList.add('hidden');
           queueContainer.innerHTML = '';
-          updateFileNamePreview();
           return;
         }
 
@@ -4161,76 +3510,30 @@ function jsonResponse(obj) {
             </div>
           `;
         } else {
-          const jenisOptions = getSubDocOptionsForCategory(shared.kategoriId);
           queueContainer.innerHTML = `
             <div class="rounded-3xl bg-slate-50 border border-slate-200/80 p-4 space-y-3">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
                 <div>
                   <div class="text-xs font-extrabold text-slate-900">Daftar File Upload (${count} file)</div>
-                  <div class="text-[11px] text-slate-500">Atur Jenis (ASAS/SUMATIF/SAS), Mapel, & Kelas per file (otomatis terdeteksi dari nama file jika cocok).</div>
+                  <div class="text-[11px] text-slate-500">Semua file akan diunggah ke folder kategori & nama Anda dengan nama file aslinya.</div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <select id="bulk-apply-jenis" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 outline-none">
-                    <option value="">Set Semua Jenis...</option>
-                    <option value="__CLEAR__">Tanpa Jenis</option>
-                    ${jenisOptions.map(j => `<option value="${escapeHtml(j)}">${escapeHtml(j)}</option>`).join('')}
-                  </select>
-                  <select id="bulk-apply-mapel" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 outline-none">
-                    <option value="">Set Semua Mapel...</option>
-                    ${mapelOptions.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}
-                  </select>
-                  <select id="bulk-apply-kelas" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-700 outline-none">
-                    <option value="">Set Semua Kelas...</option>
-                    <option value="__CLEAR__">Tanpa Kelas / Gabungan</option>
-                    ${kelasOptions.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')}
-                  </select>
-                  <button id="btn-clear-queue" type="button" class="px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-[11px] font-bold transition">Hapus Semua</button>
-                </div>
+                <button id="btn-clear-queue" type="button" class="shrink-0 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white text-[11px] font-bold transition">Hapus Semua</button>
               </div>
-
-              <div class="space-y-2.5 max-h-96 overflow-y-auto pr-1">
-                ${state.selectedFiles.map((item, idx) => {
-            const previewName = buildStandardFileName({
-              ...shared,
-              jenis: item.jenis || '',
-              mapel: item.mapel || '',
-              kelas: item.kelas || ''
-            }) + getFileExtension(item.file.name);
-            return `
-                    <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
-                          <span class="w-5 h-5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
-                          <div class="min-w-0">
-                            <div class="text-xs font-bold text-slate-800 truncate" title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</div>
-                            <div class="text-[10px] text-slate-400">${formatBytes(item.file.size)}</div>
-                          </div>
-                        </div>
-                        <button type="button" data-remove-queue="${escapeHtml(item.uid)}" class="btn-remove-queue p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="Hapus dari antrean">
-                          <i data-lucide="x" class="w-4 h-4"></i>
-                        </button>
-                      </div>
-                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <select data-queue-jenis="${escapeHtml(item.uid)}" class="sel-queue-jenis w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
-                          <option value="">-- Jenis (Opsional) --</option>
-                          ${jenisOptions.map(j => `<option value="${escapeHtml(j)}" ${item.jenis === j ? 'selected' : ''}>${escapeHtml(j)}</option>`).join('')}
-                        </select>
-                        <select data-queue-mapel="${escapeHtml(item.uid)}" class="sel-queue-mapel w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
-                          <option value="">-- Mapel (Opsional) --</option>
-                          ${mapelOptions.map(m => `<option value="${escapeHtml(m)}" ${item.mapel === m ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-                        </select>
-                        <select data-queue-kelas="${escapeHtml(item.uid)}" class="sel-queue-kelas w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:border-blue-500">
-                          <option value="">-- Kelas / Gabungan --</option>
-                          ${kelasOptions.map(k => `<option value="${escapeHtml(k)}" ${item.kelas === k ? 'selected' : ''}>${escapeHtml(k)}</option>`).join('')}
-                        </select>
-                      </div>
-                      <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 text-[11px] font-bold text-emerald-800">
-                        <i data-lucide="file-check-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
-                        <span data-queue-preview="${escapeHtml(item.uid)}" class="truncate">${escapeHtml(previewName)}</span>
+              <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
+                ${state.selectedFiles.map((item, idx) => `
+                  <div class="flex items-center justify-between gap-2 bg-white rounded-2xl px-3.5 py-2.5 border border-slate-200/80">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="w-5 h-5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+                      <div class="min-w-0">
+                        <div class="text-xs font-bold text-slate-800 truncate" title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</div>
+                        <div class="text-[10px] text-slate-400">${formatBytes(item.file.size)}</div>
                       </div>
                     </div>
-                  `;
-          }).join('')}
+                    <button type="button" data-remove-queue="${escapeHtml(item.uid)}" class="btn-remove-queue p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0" title="Hapus dari antrean">
+                      <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                `).join('')}
               </div>
             </div>
           `;
@@ -4250,99 +3553,27 @@ function jsonResponse(obj) {
           if (fileInput) fileInput.value = '';
           refreshUploadQueueUI();
         });
-        document.getElementById('bulk-apply-jenis')?.addEventListener('change', (ev) => {
-          const val = ev.target.value;
-          if (!val) return;
-          const nextVal = val === '__CLEAR__' ? '' : val;
-          state.selectedFiles.forEach(it => { it.jenis = nextVal; });
-          refreshUploadQueueUI();
-        });
-        document.getElementById('bulk-apply-mapel')?.addEventListener('change', (ev) => {
-          const val = ev.target.value;
-          if (!val) return;
-          state.selectedFiles.forEach(it => { it.mapel = val; });
-          refreshUploadQueueUI();
-        });
-        document.getElementById('bulk-apply-kelas')?.addEventListener('change', (ev) => {
-          const val = ev.target.value;
-          if (!val) return;
-          const nextVal = val === '__CLEAR__' ? '' : val;
-          state.selectedFiles.forEach(it => { it.kelas = nextVal; });
-          refreshUploadQueueUI();
-        });
-        queueContainer.querySelectorAll('.sel-queue-jenis').forEach(sel => {
-          sel.addEventListener('change', (ev) => {
-            const uid = sel.getAttribute('data-queue-jenis');
-            const target = state.selectedFiles.find(it => it.uid === uid);
-            if (target) {
-              target.jenis = ev.target.value;
-              updateFileNamePreview();
-            }
-          });
-        });
-        queueContainer.querySelectorAll('.sel-queue-mapel').forEach(sel => {
-          sel.addEventListener('change', (ev) => {
-            const uid = sel.getAttribute('data-queue-mapel');
-            const target = state.selectedFiles.find(it => it.uid === uid);
-            if (target) {
-              target.mapel = ev.target.value;
-              updateFileNamePreview();
-            }
-          });
-        });
-        queueContainer.querySelectorAll('.sel-queue-kelas').forEach(sel => {
-          sel.addEventListener('change', (ev) => {
-            const uid = sel.getAttribute('data-queue-kelas');
-            const target = state.selectedFiles.find(it => it.uid === uid);
-            if (target) {
-              target.kelas = ev.target.value;
-              updateFileNamePreview();
-            }
-          });
-        });
-
-        updateFileNamePreview();
       };
 
       const addFilesToQueue = (fileList) => {
         const files = Array.from(fileList || []);
         if (!files.length) return;
-        const { mapelOptions, kelasOptions } = getUploadOptionsForCurrentUser();
-        const curMapel = document.getElementById('up-mapel')?.value || '';
-        const curKelas = document.getElementById('up-kelas')?.value || '';
-        const curJenis = document.getElementById('up-jenis')?.value || '';
-        const jenisEl = document.getElementById('up-jenis');
-
-        let detectedJenisFirst = '';
         files.forEach((f, idx) => {
           const dup = state.selectedFiles.some(
             it => it.file.name === f.name && it.file.size === f.size && it.file.lastModified === f.lastModified
           );
           if (dup) return;
-          const det = detectDefaultsFromFileName(f.name, mapelOptions, kelasOptions, document.getElementById('up-kategori')?.value || '');
-          if (!detectedJenisFirst && det.jenis) detectedJenisFirst = det.jenis;
           state.selectedFiles.push({
             uid: 'qf_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 6),
-            file: f,
-            jenis: det.jenis || curJenis,
-            mapel: det.mapel || curMapel,
-            kelas: det.kelas || curKelas
+            file: f
           });
         });
-
-        // Auto-isi jenis soal jika belum dipilih & terdeteksi dari nama file
-        if (jenisEl && !jenisEl.value && detectedJenisFirst) {
-          jenisEl.value = detectedJenisFirst;
-        }
-        // Jika hanya 1 file, sinkronkan deteksi mapel/kelas ke dropdown single-file
         if (state.selectedFiles.length === 1) {
-          const one = state.selectedFiles[0];
-          const mEl = document.getElementById('up-mapel');
-          const kEl = document.getElementById('up-kelas');
-          if (mEl && !mEl.value && one.mapel) mEl.value = one.mapel;
-          if (kEl && !kEl.value && one.kelas) kEl.value = one.kelas;
+          const judulEl = document.getElementById('up-judul');
+          if (judulEl && !judulEl.value.trim()) {
+            judulEl.value = stripFileExtension(state.selectedFiles[0].file.name);
+          }
         }
-
         refreshUploadQueueUI();
       };
 
@@ -4352,15 +3583,6 @@ function jsonResponse(obj) {
         const cat = state.categories.find(c => c.id === katId);
         if (!guideBox || !cat) return;
         const guide = getCategoryGuide(cat);
-
-        // Sinkronkan opsi dropdown #up-jenis sesuai kategori aktif
-        const jenisSel = document.getElementById('up-jenis');
-        if (jenisSel) {
-          const prevVal = jenisSel.value;
-          const opts = getSubDocOptionsForCategory(katId);
-          jenisSel.innerHTML = `<option value="">-- Tidak Ada / Umum --</option>` +
-            opts.map(j => `<option value="${escapeHtml(j)}" ${prevVal === j ? 'selected' : ''}>${escapeHtml(j)}</option>`).join('');
-        }
 
         guideBox.innerHTML = `
           <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2.5">
@@ -4375,12 +3597,12 @@ function jsonResponse(obj) {
             </div>
             ${guide.items.length ? `
               <div>
-                <div class="text-[10px] font-bold text-indigo-700/80 mb-1.5">Contoh dokumen yang diunggah <span class="font-normal">(klik untuk langsung pasang ke nama file)</span>:</div>
+                <div class="text-[10px] font-bold text-indigo-700/80 mb-1.5">File yang perlu diunggah pada kategori ini:</div>
                 <div class="flex flex-wrap gap-1.5">
                   ${guide.items.map(it => `
-                    <button type="button" data-pick-subdoc="${escapeHtml(String(it).toUpperCase())}" class="btn-pick-subdoc px-2.5 py-1 rounded-full bg-white hover:bg-indigo-600 text-indigo-700 hover:text-white border border-indigo-200/80 text-[11px] font-bold transition shadow-sm">
+                    <span class="px-2.5 py-1 rounded-full bg-white text-indigo-700 border border-indigo-200/80 text-[11px] font-bold shadow-sm">
                       ${escapeHtml(it)}
-                    </button>
+                    </span>
                   `).join('')}
                 </div>
               </div>
@@ -4388,43 +3610,9 @@ function jsonResponse(obj) {
           </div>
         `;
         if (window.lucide) lucide.createIcons({ root: guideBox });
-
-        guideBox.querySelectorAll('.btn-pick-subdoc').forEach(chip => {
-          chip.addEventListener('click', () => {
-            const val = chip.getAttribute('data-pick-subdoc') || '';
-            if (!val) return;
-            if (state.selectedFiles.length > 1) {
-              state.selectedFiles.forEach(it => { if (!it.jenis) it.jenis = val; });
-              refreshUploadQueueUI();
-              showToast(`Sub-dokumen "${val}" diterapkan ke file yang belum punya jenis.`, 'info');
-            } else {
-              const sel = document.getElementById('up-jenis');
-              if (sel) {
-                sel.value = val;
-                updateFileNamePreview();
-              }
-            }
-          });
-        });
       };
 
-      document.getElementById('up-judul')?.addEventListener('input', (e) => {
-        judulTouched = e.target.value.trim() !== '';
-        if (!judulTouched) updateFileNamePreview();
-      });
-      document.getElementById('up-kategori')?.addEventListener('change', () => {
-        renderCategoryGuideBox();
-        if (state.selectedFiles.length > 1) {
-          refreshUploadQueueUI();
-        } else {
-          updateFileNamePreview();
-        }
-      });
-      ['up-jenis', 'up-mapel', 'up-kelas', 'up-semester'].forEach(id => {
-        document.getElementById(id)?.addEventListener('change', updateFileNamePreview);
-      });
-      document.getElementById('up-tahun')?.addEventListener('input', updateFileNamePreview);
-
+      document.getElementById('up-kategori')?.addEventListener('change', renderCategoryGuideBox);
       renderCategoryGuideBox();
 
       fileInput?.addEventListener('change', (e) => {
@@ -4682,200 +3870,6 @@ function jsonResponse(obj) {
                 renderApp();
               } catch (err) {
                 showToast('Gagal menghapus kategori: ' + err.message, 'error');
-              }
-            }
-          });
-        });
-      });
-
-      // Tambah & Hapus Mata Pelajaran (Admin)
-      const saveSettingsPatch = async (patch) => {
-        if (!IS_PREVIEW && state.db) {
-          await setDoc(doc(state.db, 'settings', 'app_config'), { ...patch, updated_at: serverTimestamp() }, { merge: true });
-          await loadAllData();
-        } else {
-          state.settings = { ...state.settings, ...patch };
-        }
-      };
-
-      document.getElementById('add-mapel-form')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const nama = document.getElementById('new-mapel-name')?.value.trim();
-        const abbrRaw = document.getElementById('new-mapel-abbr')?.value.trim().toUpperCase().replace(/\s+/g, ' ');
-        if (!nama) return;
-        const current = Array.isArray(state.settings.daftar_mapel) ? [...state.settings.daftar_mapel] : [...DEFAULT_SETTINGS.daftar_mapel];
-        if (current.some(m => m.toLowerCase() === nama.toLowerCase())) {
-          showToast('Mata pelajaran tersebut sudah ada di daftar.', 'warning');
-          return;
-        }
-        current.push(nama);
-        const abbrMap = getMapelAbbrMap();
-        abbrMap[nama] = abbrRaw || autoAbbreviate(nama);
-        try {
-          await saveSettingsPatch({ daftar_mapel: current, singkatan_mapel: abbrMap });
-          showToast('Mata pelajaran baru ditambahkan!', 'success');
-          renderApp();
-        } catch (err) {
-          showToast('Gagal menambah mata pelajaran: ' + err.message, 'error');
-        }
-      });
-
-      document.querySelectorAll('.btn-edit-mapel-abbr').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.getAttribute('data-edit-mapel-abbr'));
-          const current = Array.isArray(state.settings.daftar_mapel) ? state.settings.daftar_mapel : DEFAULT_SETTINGS.daftar_mapel;
-          const mapelName = current[idx];
-          if (mapelName === undefined) return;
-          openModal(`
-            <div class="flex items-center justify-between mb-4">
-              <h3 class="text-base font-extrabold text-slate-900">Ubah Singkatan Mapel</h3>
-              <button id="close-abbr-modal" type="button" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button>
-            </div>
-            <form id="abbr-form" class="space-y-4">
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Mata Pelajaran</label>
-                <div class="px-4 py-2.5 rounded-2xl bg-slate-100 text-xs font-bold text-slate-700">${escapeHtml(mapelName)}</div>
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700 mb-1">Singkatan untuk Nama File *</label>
-                <input id="abbr-input" type="text" required maxlength="12" value="${escapeHtml(getMapelAbbr(mapelName))}" class="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-extrabold uppercase outline-none focus:bg-white focus:border-blue-500" />
-              </div>
-              <div class="flex justify-end gap-2">
-                <button type="button" id="cancel-abbr-modal" class="px-4 py-2.5 rounded-full text-xs font-bold text-slate-500 hover:bg-slate-100">Batal</button>
-                <button type="submit" class="px-6 py-2.5 rounded-full bg-[#1D74F5] hover:bg-blue-700 text-white text-xs font-bold">Simpan</button>
-              </div>
-            </form>
-          `, 'max-w-sm');
-          document.getElementById('close-abbr-modal')?.addEventListener('click', closeModal);
-          document.getElementById('cancel-abbr-modal')?.addEventListener('click', closeModal);
-          document.getElementById('abbr-form')?.addEventListener('submit', async (ev) => {
-            ev.preventDefault();
-            const val = document.getElementById('abbr-input').value.trim().toUpperCase().replace(/\s+/g, ' ');
-            if (!val) return;
-            const abbrMap = getMapelAbbrMap();
-            abbrMap[mapelName] = val;
-            try {
-              await saveSettingsPatch({ singkatan_mapel: abbrMap });
-              closeModal();
-              showToast(`Singkatan "${mapelName}" diubah menjadi ${val}.`, 'success');
-              renderApp();
-            } catch (err) {
-              showToast('Gagal menyimpan singkatan: ' + err.message, 'error');
-            }
-          });
-        });
-      });
-
-      // Tambah & Hapus Jenis Penilaian / Soal (Admin)
-      document.getElementById('add-jenis-form')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const val = document.getElementById('new-jenis-name')?.value.trim().toUpperCase();
-        if (!val) return;
-        const current = getJenisSoalList();
-        if (current.some(j => j.toUpperCase() === val)) {
-          showToast('Jenis penilaian tersebut sudah ada.', 'warning');
-          return;
-        }
-        try {
-          await saveSettingsPatch({ daftar_jenis_soal: [...current, val] });
-          showToast('Jenis penilaian ditambahkan!', 'success');
-          renderApp();
-        } catch (err) {
-          showToast('Gagal menambah jenis penilaian: ' + err.message, 'error');
-        }
-      });
-
-      document.querySelectorAll('.btn-delete-jenis').forEach(btn => {
-        btn.addEventListener('click', async () => {
-          const idx = Number(btn.getAttribute('data-delete-jenis'));
-          const updated = getJenisSoalList().filter((_, i) => i !== idx);
-          try {
-            await saveSettingsPatch({ daftar_jenis_soal: updated });
-            showToast('Jenis penilaian dihapus.', 'success');
-            renderApp();
-          } catch (err) {
-            showToast('Gagal menghapus jenis penilaian: ' + err.message, 'error');
-          }
-        });
-      });
-
-      document.querySelectorAll('.btn-delete-mapel').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.getAttribute('data-delete-mapel'));
-          const current = Array.isArray(state.settings.daftar_mapel) ? [...state.settings.daftar_mapel] : [...DEFAULT_SETTINGS.daftar_mapel];
-          const targetName = current[idx];
-          if (targetName === undefined) return;
-          openConfirmModal({
-            title: 'Hapus Mata Pelajaran?',
-            message: `"${targetName}" akan dihapus dari dropdown pilihan upload guru.`,
-            confirmText: 'Hapus',
-            onConfirm: async () => {
-              const updated = current.filter((_, i) => i !== idx);
-              try {
-                if (!IS_PREVIEW && state.db) {
-                  await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_mapel: updated, updated_at: serverTimestamp() }, { merge: true });
-                  await loadAllData();
-                } else {
-                  state.settings.daftar_mapel = updated;
-                }
-                showToast('Mata pelajaran dihapus.', 'success');
-                renderApp();
-              } catch (err) {
-                showToast('Gagal menghapus mata pelajaran: ' + err.message, 'error');
-              }
-            }
-          });
-        });
-      });
-
-      // Tambah & Hapus Kelas (Admin)
-      document.getElementById('add-kelas-form')?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const nama = document.getElementById('new-kelas-name')?.value.trim();
-        if (!nama) return;
-        const current = Array.isArray(state.settings.daftar_kelas) ? [...state.settings.daftar_kelas] : [...DEFAULT_SETTINGS.daftar_kelas];
-        if (current.some(k => k.toLowerCase() === nama.toLowerCase())) {
-          showToast('Kelas tersebut sudah ada di daftar.', 'warning');
-          return;
-        }
-        current.push(nama);
-        try {
-          if (!IS_PREVIEW && state.db) {
-            await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_kelas: current, updated_at: serverTimestamp() }, { merge: true });
-            await loadAllData();
-          } else {
-            state.settings.daftar_kelas = current;
-          }
-          showToast('Kelas baru ditambahkan!', 'success');
-          renderApp();
-        } catch (err) {
-          showToast('Gagal menambah kelas: ' + err.message, 'error');
-        }
-      });
-
-      document.querySelectorAll('.btn-delete-kelas').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.getAttribute('data-delete-kelas'));
-          const current = Array.isArray(state.settings.daftar_kelas) ? [...state.settings.daftar_kelas] : [...DEFAULT_SETTINGS.daftar_kelas];
-          const targetName = current[idx];
-          if (targetName === undefined) return;
-          openConfirmModal({
-            title: 'Hapus Kelas?',
-            message: `"${targetName}" akan dihapus dari dropdown pilihan upload guru.`,
-            confirmText: 'Hapus',
-            onConfirm: async () => {
-              const updated = current.filter((_, i) => i !== idx);
-              try {
-                if (!IS_PREVIEW && state.db) {
-                  await setDoc(doc(state.db, 'settings', 'app_config'), { daftar_kelas: updated, updated_at: serverTimestamp() }, { merge: true });
-                  await loadAllData();
-                } else {
-                  state.settings.daftar_kelas = updated;
-                }
-                showToast('Kelas dihapus.', 'success');
-                renderApp();
-              } catch (err) {
-                showToast('Gagal menghapus kelas: ' + err.message, 'error');
               }
             }
           });
